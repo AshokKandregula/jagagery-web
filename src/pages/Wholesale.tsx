@@ -1,0 +1,9 @@
+import { type FormEvent, useState } from 'react'
+import { requestWholesaleQuote, type WholesaleInput } from '../api/client'
+
+export function Wholesale() {
+  const [sent, setSent] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false)
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setBusy(true); setError(''); const form = new FormData(event.currentTarget); try { await requestWholesaleQuote(Object.fromEntries(form) as unknown as WholesaleInput); setSent(true) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not send request.') } finally { setBusy(false) } }
+  if (sent) return <section className="container form-narrow page-top state-panel"><span className="eyebrow">Request received</span><h1>We’ll call within one mill day.</h1><p className="muted">Your request is now in the wholesale queue.</p></section>
+  return <section className="container form-narrow page-top"><span className="eyebrow">Wholesale</span><h1>Jaggery with a paper trail.</h1><p className="muted">For kitchens, retailers and gifting from 25 kg.</p>{error && <div role="alert" className="error">{error}</div>}<form className="stack" onSubmit={submit}><label>Business name<input name="business_name" required /></label><label>Contact name<input name="contact_name" required /></label><label>Phone<input name="phone" required /></label><label>Email<input name="email" type="email" /></label><label>Quantity (kg)<input name="quantity_kg" type="number" min="25" required /></label><label>Form<select name="product_form"><option value="BLOCK">Block</option><option value="CUBES">Cubes</option><option value="POWDER">Powder</option><option value="LIQUID">Liquid</option></select></label><label>What do you need?<textarea name="notes" rows={4} /></label><button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Request a quote'}</button></form></section>
+}
