@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearToken, createOrder, requestOtp, setToken, verifyOtp } from './client'
+import { clearToken, createOrder, fetchOffers, requestOtp, setToken, verifyOtp } from './client'
 
 function jsonResponse(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
@@ -58,5 +58,23 @@ describe('customer client', () => {
     await expect(
       createOrder({ items: [], address: { name: '', phone: '', line: '', city: '', pincode: '', state: '' } }),
     ).rejects.toThrow('Please sign in')
+  })
+})
+
+describe('offers client', () => {
+  beforeEach(() => vi.restoreAllMocks())
+
+  it('fetchOffers reads the public offers list without credentials', async () => {
+    const offers = [{ code: 'HARVEST10', percent_off: 10, amount_off: null, min_subtotal: '500.00' }]
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(200, offers))
+
+    expect(await fetchOffers()).toEqual(offers)
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/offers/')
+    expect(fetchMock.mock.calls[0][1]).toBeUndefined()
+  })
+
+  it('fetchOffers rejects when the request fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(500, {}))
+    await expect(fetchOffers()).rejects.toThrow('Offers request failed: 500')
   })
 })
