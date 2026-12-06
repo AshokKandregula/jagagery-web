@@ -19,7 +19,8 @@ what was assumed.
 - You **may not**: push to `main`, merge or approve your own PR, enable
   auto-merge, bypass or change branch protection, edit CI to make a check pass,
   skip/delete/weaken a failing test, or use `--no-verify` / force-push to `main`.
-- Human review is the gate. A PR needs green CI **and** one approving review.
+- Human review is the gate. GitHub enforces green CI; a human reads the PR and
+  merges it. You never merge, even when every check is green.
 
 ## Golden rules
 
@@ -147,6 +148,8 @@ npm run dev       # local dev server; Vite proxies /api → :8000
 |-------|--------------|
 | `test` | `npm ci` → `npm test` → `npm run build` (Node 20) |
 
-`main` is meant to be protected: PR required, `test` required, 1 approving
-review, no bypass. Setup steps and the readiness checklist are in the hub:
-`../jagagery/docs/CLASS2-SETUP.md`.
+`main` is protected: PR required, `test` required with the branch up to date,
+conversations resolved, no bypass (admins included), no force pushes. GitHub
+does not enforce an approval (one account cannot approve its own PRs), so the
+human review is the merge itself. Details and the readiness checklist are in
+the hub: `../jagagery/docs/CLASS2-SETUP.md`.
