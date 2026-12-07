@@ -386,3 +386,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .confirmed-hero h1 { font-size: 44px; }.certificate { padding: 24px; }.certificate-seal { position: static; margin: 20px auto; }.certificate dl { max-width: none; grid-template-columns: 1fr; }.while-wait > div { grid-template-columns: 1fr; }
   .tracking-head { display: block; }.awb { margin-top: 18px; }.live-map { min-height: 300px; }
 }
+
+/* Offers: advertised discount codes shown in the bag. */
+.offers { border: 1px solid var(--line); background: var(--cream-card); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.offers ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.offers li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+.offers .offer-code { font-weight: 600; letter-spacing: 0.08em; border: 1px dashed var(--amber); padding: 2px 8px; }
+.offers small { color: var(--ink-soft); }

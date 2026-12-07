@@ -69,6 +69,22 @@ export async function fetchProduct(id: number): Promise<Product> {
   return res.json()
 }
 
+// --- Offers (advertised discount codes) -------------------------------------
+// Coupons staff chose to show on the storefront. Display only: whether a code
+// applies, and for how much, is decided by the server at checkout.
+export interface Offer {
+  code: string
+  percent_off: number | null
+  amount_off: string | null
+  min_subtotal: string
+}
+
+export async function fetchOffers(): Promise<Offer[]> {
+  const res = await fetch('/api/offers/')
+  if (!res.ok) throw new Error(`Offers request failed: ${res.status}`)
+  return res.json()
+}
+
 // --- Customer auth (phone OTP) ---------------------------------------------
 // Customers prove ownership of a phone number with a 6-digit code, then hold a token
 // (mirrors the backend accounts app). The token is what checkout & tracking need.
