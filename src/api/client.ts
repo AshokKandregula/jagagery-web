@@ -31,6 +31,8 @@ export interface Product {
   is_available: boolean
   variants: Variant[]
   current_lot: CurrentLot | null
+  // GST percentage as a decimal string ("5.00"). Optional: an older backend omits it.
+  gst_rate?: string
 }
 
 export interface CurrentLot {
@@ -147,11 +149,12 @@ export interface OrderItemRead {
   id: number; variant: number; variant_sku: string | null; product_name: string
   form: string; pack_size_grams: number; lot_code: string | null
   quantity: number; unit_price: string; line_total: string
+  tax_rate?: string; taxable_value?: string; tax_amount?: string
 }
 export interface Order {
   id: number; code: string; status: string; status_display: string; payment_method: string
   ship_name: string; ship_city: string; ship_state: string
-  subtotal: string; discount: string; shipping: string; total: string; coupon_code: string
+  subtotal: string; discount: string; shipping: string; tax?: string; total: string; coupon_code: string
   reserved_kg: string; items: OrderItemRead[]; created_at: string
 }
 
