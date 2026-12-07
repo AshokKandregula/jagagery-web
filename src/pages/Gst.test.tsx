@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as client from '../api/client'
 import type { Order, Product } from '../api/client'
 import { CartProvider } from '../cart/CartContext'
 import { BagRevamp } from './BagRevamp'
@@ -58,6 +59,9 @@ vi.mock('../api/client', async () => {
     fetchProducts: vi.fn(async () => [product]),
     fetchOrder: vi.fn(async () => order),
     getToken: vi.fn(() => 'signed-in'),
+    createOrder: vi.fn(),
+    startPayment: vi.fn(),
+    confirmPayment: vi.fn(),
   }
 })
 
@@ -94,6 +98,9 @@ const summary = (heading: string) => screen.getByRole('heading', { name: heading
 
 beforeEach(() => {
   localStorage.clear()
+  vi.mocked(client.createOrder).mockReset()
+  vi.mocked(client.startPayment).mockReset()
+  vi.mocked(client.confirmPayment).mockReset()
   product = productWith('5.00')
   order = orderWith()
 })
@@ -129,7 +136,29 @@ describe('bag: GST estimate', () => {
     expect(rowValue(card, 'GST (estimated)')).toBe('₹0')
     expect(rowValue(card, 'Total')).toBe('₹229')            // 180 + 49
   })
+
+  it('shows paise when the estimate is not a whole rupee, and the rows add up', () => {
+    seedBag(bagItem({ price: '185.00', quantity: 1 }))
+    host(<BagRevamp />)
+
+    const card = summary('Order summary')
+    expect(rowValue(card, 'Subtotal')).toBe('₹185')
+    expect(rowValue(card, 'GST (estimated)')).toBe('₹9.25')   // 185 × 5%
+    expect(rowValue(card, 'Total')).toBe('₹243.25')           // 185 + 49 + 9.25
+  })
 })
+
+// Walks the checkout form to the review step, where the pay button is.
+async function goToReview({ cod = false } = {}) {
+  await userEvent.type(screen.getByLabelText('Full name'), 'Lakshmi')
+  await userEvent.type(screen.getByLabelText('Phone'), '9000000000')
+  await userEvent.type(screen.getByLabelText('Address'), '1 Mill Road')
+  await userEvent.type(screen.getByLabelText('City'), 'Vizag')
+  await userEvent.type(screen.getByLabelText('Pincode'), '530001')
+  await userEvent.click(screen.getByRole('button', { name: 'Continue to payment' }))
+  if (cod) await userEvent.click(screen.getByRole('radio', { name: /cash on delivery/i }))
+  await userEvent.click(screen.getByRole('button', { name: 'Review order' }))
+}
 
 describe('checkout: GST estimate', () => {
   it('shows the row, and includes it in the preview total', () => {
@@ -147,15 +176,46 @@ describe('checkout: GST estimate', () => {
     seedBag(bagItem())
     host(<CheckoutRevamp />)
 
-    await userEvent.type(screen.getByLabelText('Full name'), 'Lakshmi')
-    await userEvent.type(screen.getByLabelText('Phone'), '9000000000')
-    await userEvent.type(screen.getByLabelText('Address'), '1 Mill Road')
-    await userEvent.type(screen.getByLabelText('City'), 'Vizag')
-    await userEvent.type(screen.getByLabelText('Pincode'), '530001')
-    await userEvent.click(screen.getByRole('button', { name: 'Continue to payment' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Review order' }))
+    await goToReview()
 
     expect(screen.getByRole('button', { name: 'Pay securely · ₹427' })).toBeInTheDocument()
+  })
+
+  it('includes it, and the COD handling fee, in the COD button amount', async () => {
+    seedBag(bagItem())
+    host(<CheckoutRevamp />)
+
+    await goToReview({ cod: true })
+
+    expect(screen.getByRole('button', { name: 'Place COD order · ₹452' })).toBeInTheDocument()   // 427 + 25
+  })
+
+  it('shows paise in the summary and on the pay button when the estimate is not a whole rupee', async () => {
+    seedBag(bagItem({ price: '185.00', quantity: 1 }))
+    host(<CheckoutRevamp />)
+
+    const card = summary('Your order')
+    expect(rowValue(card, 'Subtotal')).toBe('₹185')
+    expect(rowValue(card, 'GST (estimated)')).toBe('₹9.25')
+    expect(rowValue(card, 'Preview total')).toBe('₹243.25')
+
+    await goToReview()
+
+    expect(screen.getByRole('button', { name: 'Pay securely · ₹243.25' })).toBeInTheDocument()
+  })
+
+  it('shows the server total on the pay button when retrying after a failed payment', async () => {
+    vi.mocked(client.createOrder).mockResolvedValue(orderWith({ total: '400.50' }))
+    vi.mocked(client.startPayment).mockRejectedValue(new Error('Payment could not start.'))
+    seedBag(bagItem())
+    host(<CheckoutRevamp />)
+
+    await goToReview()
+    await userEvent.click(screen.getByRole('button', { name: 'Pay securely · ₹427' }))   // the estimate
+
+    // The order now exists, so the button shows what the server will charge.
+    expect(await screen.findByRole('button', { name: 'Pay securely · ₹400.50' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Payment could not start.')
   })
 })
 
@@ -192,6 +252,14 @@ describe('product page: GST caption', () => {
 
     expect(await screen.findByText(caption)).toBeInTheDocument()
     expect(screen.queryByText(/taxes included/i)).not.toBeInTheDocument()
+  })
+
+  it('says nothing about GST when the API sends no rate (older backend)', async () => {
+    product = productWith(undefined)
+    host(<ProductDetailRevamp />, '/shop/2', '/shop/:id')
+
+    expect(await screen.findByText('₹360 / kg')).toBeInTheDocument()
+    expect(screen.queryByText(/GST/)).not.toBeInTheDocument()
   })
 
   it('stores the product GST rate on the bag item when added', async () => {

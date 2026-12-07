@@ -43,7 +43,9 @@ export function ProductDetailRevamp() {
 
   const lot = variant?.current_lot ?? null
   // Number() drops the trailing zeros of the API string: "5.00" → 5, "2.50" → 2.5.
-  const gstRate = Number(product.gst_rate ?? 0)
+  // No rate at all (an older backend) is unknown, not zero, so the caption then says nothing.
+  const gstRate = product.gst_rate === undefined ? null : Number(product.gst_rate)
+  const gstCaption = gstRate === null ? '' : gstRate > 0 ? ` · + ${gstRate}% GST` : ' · no GST'
   const canBuy = Boolean(variant?.is_active && variant.is_available)
   const saving = variant && Number(variant.mrp) > 0
     ? Math.round((1 - Number(variant.price) / Number(variant.mrp)) * 100)
@@ -83,7 +85,7 @@ export function ProductDetailRevamp() {
         <div className="rating large">★ {product.rating} <a href="#reviews">{product.review_count} verified reviews</a></div>
         {variant && <>
           <div className="detail-price"><strong>₹{Number(variant.price).toFixed(0)}</strong><del>₹{Number(variant.mrp).toFixed(0)}</del>{saving > 0 && <span>Save {saving}%</span>}</div>
-          <p className="per-kg">₹{Math.round(Number(variant.price) / variant.pack_size_grams * 1000)} / kg · {gstRate > 0 ? `+ ${gstRate}% GST` : 'no GST'}</p>
+          <p className="per-kg">₹{Math.round(Number(variant.price) / variant.pack_size_grams * 1000)} / kg{gstCaption}</p>
         </>}
         <fieldset className="size-picker">
           <legend>Choose a pack</legend>

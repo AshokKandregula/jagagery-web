@@ -35,7 +35,22 @@ export const shippingFor = (sub: number): number =>
 // the discount, then the tax, at checkout), so screens label it "estimated" and it is
 // never sent to the API.
 export const estimatedTax = (items: CartItem[]): number =>
-  items.reduce((sum, i) => sum + Number(i.price) * i.quantity * Number(i.gstRate ?? 0) / 100, 0)
+  items.reduce((sum, i) => sum + Number(i.price) * i.quantity * usableRate(i.gstRate) / 100, 0)
+
+// The rate comes out of browser storage, so it may be missing or damaged. Anything
+// that is not a finite, non-negative number counts as 0 rather than poisoning the total.
+const usableRate = (rate: string | undefined): number => {
+  const value = Number(rate ?? 0)
+  return Number.isFinite(value) && value >= 0 ? value : 0
+}
+
+// Preview amounts for display, without the ₹ sign: rounded to the paisa; whole rupees
+// print bare ("427"), anything else with exactly two decimals ("243.25"). With GST the
+// preview is often fractional, and hiding the paise would not match what is charged.
+export const formatRupees = (amount: number): string => {
+  const rounded = Math.round((amount + Number.EPSILON) * 100) / 100
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2)
+}
 
 export const grandTotal = (items: CartItem[]): number => {
   const sub = subtotal(items)

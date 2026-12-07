@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estimatedTax, grandTotal, itemCount, shippingFor, subtotal, type CartItem } from './cartMath'
+import { estimatedTax, formatRupees, grandTotal, itemCount, shippingFor, subtotal, type CartItem } from './cartMath'
 
 const item = (over: Partial<CartItem> = {}): CartItem => ({
   variantId: 1, name: 'Jaggery', sku: null, price: '180',
@@ -43,6 +43,29 @@ describe('cartMath', () => {
   it('estimatedTax counts an item with no rate as zero, and an empty bag as zero', () => {
     expect(estimatedTax([item({ price: '180', quantity: 2 })])).toBe(0)
     expect(estimatedTax([])).toBe(0)
+  })
+
+  it('estimatedTax treats a non-numeric, non-finite or negative rate as zero', () => {
+    expect(estimatedTax([item({ gstRate: 'abc' })])).toBe(0)
+    expect(estimatedTax([item({ gstRate: '-5' })])).toBe(0)
+    expect(estimatedTax([item({ gstRate: 'NaN' })])).toBe(0)
+    expect(estimatedTax([item({ gstRate: 'Infinity' })])).toBe(0)
+    // A bad rate on one line does not spoil the others.
+    expect(estimatedTax([item({ gstRate: 'abc' }), item({ variantId: 2, price: '200', gstRate: '5' })])).toBeCloseTo(10)
+  })
+
+  it('formatRupees prints whole rupees without decimals and paise with exactly two', () => {
+    expect(formatRupees(427)).toBe('427')
+    expect(formatRupees(0)).toBe('0')
+    expect(formatRupees(243.25)).toBe('243.25')
+    expect(formatRupees(9.5)).toBe('9.50')
+  })
+
+  it('formatRupees rounds to the paisa', () => {
+    expect(formatRupees(0.005)).toBe('0.01')
+    expect(formatRupees(243.254)).toBe('243.25')
+    expect(formatRupees(9.999)).toBe('10')            // rounds up to a whole rupee
+    expect(formatRupees(360 + 49 + 18.000000001)).toBe('427')
   })
 
   it('grandTotal includes the estimated tax', () => {
