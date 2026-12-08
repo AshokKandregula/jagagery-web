@@ -19,6 +19,7 @@ export function ProductCard({ product, index }: { product: Product; index?: numb
       price: variant.price, packSizeGrams: variant.pack_size_grams,
       formDisplay: variant.form_display, lotCode: lot?.code,
       availableQuantity: variant.available_quantity,
+      gstRate: product.gst_rate,
     })
   }
 

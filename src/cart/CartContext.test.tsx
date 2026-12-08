@@ -58,6 +58,17 @@ describe('CartProvider', () => {
     })
   })
 
+  it('keeps the product GST rate on the bag item, and refreshes it on re-add', () => {
+    const { result } = renderHook(() => useCart(), { wrapper })
+
+    act(() => result.current.add({ ...lead, gstRate: '5.00' }))
+    expect(result.current.items[0].gstRate).toBe('5.00')
+    expect(localStorage.getItem('jaggery_cart')).toContain('"gstRate":"5.00"')
+
+    act(() => result.current.add({ ...lead, gstRate: '12.00' }))
+    expect(result.current.items[0].gstRate).toBe('12.00')
+  })
+
   it('persists the bag to localStorage', () => {
     const { result } = renderHook(() => useCart(), { wrapper })
     act(() => result.current.add(lead))

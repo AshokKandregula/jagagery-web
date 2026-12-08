@@ -35,6 +35,7 @@ export function ProductDetail() {
       variantId: variant.id, name: product.name, sku: variant.sku,
       price: variant.price, packSizeGrams: variant.pack_size_grams,
       formDisplay: variant.form_display,
+      gstRate: product.gst_rate,
     })
     setAdded(true)
   }
