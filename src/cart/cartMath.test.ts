@@ -54,6 +54,24 @@ describe('cartMath', () => {
     expect(estimatedTax([item({ gstRate: 'abc' }), item({ variantId: 2, price: '200', gstRate: '5' })])).toBeCloseTo(10)
   })
 
+  it('estimatedTax rounds each line half-up to the paisa, like the server', () => {
+    expect(estimatedTax([item({ price: '14.50', quantity: 3, gstRate: '5.00' })])).toBe(2.18)   // 2.175
+    expect(estimatedTax([item({ price: '10.10', quantity: 1, gstRate: '5.00' })])).toBe(0.51)   // 0.505
+    expect(estimatedTax([item({ price: '0.50', quantity: 1, gstRate: '5.00' })])).toBe(0.03)    // 0.025
+  })
+
+  it('estimatedTax sums the per-line rounded values, not the rounded sum', () => {
+    // 0.505 + 0.505 = 1.01 unrounded, but each line rounds up to 0.51 first.
+    expect(estimatedTax([
+      item({ price: '10.10', quantity: 1, gstRate: '5.00' }),
+      item({ variantId: 2, price: '10.10', quantity: 1, gstRate: '5.00' }),
+    ])).toBe(1.02)
+    expect(estimatedTax([
+      item({ price: '14.50', quantity: 3, gstRate: '5.00' }),               // 2.18
+      item({ variantId: 2, price: '180.00', quantity: 2, gstRate: '12' }),  // 43.20
+    ])).toBe(45.38)
+  })
+
   it('formatRupees prints whole rupees without decimals and paise with exactly two', () => {
     expect(formatRupees(427)).toBe('427')
     expect(formatRupees(0)).toBe('0')

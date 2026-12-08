@@ -204,8 +204,10 @@ describe('checkout: GST estimate', () => {
     expect(screen.getByRole('button', { name: 'Pay securely · ₹243.25' })).toBeInTheDocument()
   })
 
-  it('shows the server total on the pay button when retrying after a failed payment', async () => {
-    vi.mocked(client.createOrder).mockResolvedValue(orderWith({ total: '400.50' }))
+  it('shows the server figures, not the estimate, when retrying after a failed payment', async () => {
+    vi.mocked(client.createOrder).mockResolvedValue(orderWith({
+      payment_method: 'UPI', subtotal: '360.00', discount: '36.00', shipping: '49.00', tax: '16.20', total: '389.20',
+    }))
     vi.mocked(client.startPayment).mockRejectedValue(new Error('Payment could not start.'))
     seedBag(bagItem())
     host(<CheckoutRevamp />)
@@ -213,9 +215,50 @@ describe('checkout: GST estimate', () => {
     await goToReview()
     await userEvent.click(screen.getByRole('button', { name: 'Pay securely · ₹427' }))   // the estimate
 
-    // The order now exists, so the button shows what the server will charge.
-    expect(await screen.findByRole('button', { name: 'Pay securely · ₹400.50' })).toBeInTheDocument()
+    // The order now exists, so the button and the card show what the server will charge.
+    expect(await screen.findByRole('button', { name: 'Pay securely · ₹389.20' })).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Payment could not start.')
+
+    const card = summary('Your order')
+    expect(rowLabels(card).slice(-5)).toEqual(['Subtotal', 'Discount', 'Shipping', 'GST', 'Order total'])
+    expect(rowValue(card, 'Subtotal')).toBe('₹360.00')
+    expect(rowValue(card, 'Discount')).toBe('−₹36.00')
+    expect(rowValue(card, 'Shipping')).toBe('₹49.00')
+    expect(rowValue(card, 'GST')).toBe('₹16.20')
+    expect(rowValue(card, 'Order total')).toBe('₹389.20')
+    expect(within(card).queryByText('GST (estimated)')).not.toBeInTheDocument()
+    expect(within(card).queryByText('Preview total')).not.toBeInTheDocument()
+  })
+
+  it('leaves out the Discount row on a retry when the order has no discount', async () => {
+    vi.mocked(client.createOrder).mockResolvedValue(orderWith())
+    vi.mocked(client.startPayment).mockRejectedValue(new Error('Payment could not start.'))
+    seedBag(bagItem())
+    host(<CheckoutRevamp />)
+
+    await goToReview()
+    await userEvent.click(screen.getByRole('button', { name: 'Pay securely · ₹427' }))
+
+    await screen.findByRole('alert')
+    expect(rowLabels(summary('Your order')).slice(-4)).toEqual(['Subtotal', 'Shipping', 'GST', 'Order total'])
+  })
+
+  it('keeps the pay button on the payment method of the order when retrying', async () => {
+    vi.mocked(client.createOrder).mockResolvedValue(orderWith({ payment_method: 'COD', total: '400.50' }))
+    vi.mocked(client.startPayment).mockRejectedValue(new Error('Payment could not start.'))
+    seedBag(bagItem())
+    host(<CheckoutRevamp />)
+
+    await goToReview({ cod: true })
+    await userEvent.click(screen.getByRole('button', { name: 'Place COD order · ₹452' }))
+    await screen.findByRole('alert')
+
+    // The customer flips the selector, but the order was created as COD.
+    await userEvent.click(screen.getByRole('button', { name: '← Change payment' }))
+    await userEvent.click(screen.getByRole('radio', { name: /UPI/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review order' }))
+
+    expect(screen.getByRole('button', { name: 'Place COD order · ₹425.50' })).toBeInTheDocument()   // 400.50 + 25
   })
 })
 

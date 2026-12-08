@@ -34,8 +34,16 @@ export const shippingFor = (sub: number): number =>
 // GST preview: Σ price × quantity × rate ÷ 100. It ignores coupons (the server applies
 // the discount, then the tax, at checkout), so screens label it "estimated" and it is
 // never sent to the API.
+// Each line is worked out in whole paise and rounded half-up before summing, the way the
+// server rounds each order line — floats alone would turn 2.175 into 2.17.
 export const estimatedTax = (items: CartItem[]): number =>
-  items.reduce((sum, i) => sum + Number(i.price) * i.quantity * usableRate(i.gstRate) / 100, 0)
+  items.reduce((paise, i) => paise + lineTaxPaise(i), 0) / 100
+
+const lineTaxPaise = (item: CartItem): number => {
+  const pricePaise = Math.round(Number(item.price) * 100)
+  const rateHundredths = Math.round(usableRate(item.gstRate) * 100)
+  return Math.floor((pricePaise * item.quantity * rateHundredths + 5000) / 10000)
+}
 
 // The rate comes out of browser storage, so it may be missing or damaged. Anything
 // that is not a finite, non-negative number counts as 0 rather than poisoning the total.
@@ -48,7 +56,7 @@ const usableRate = (rate: string | undefined): number => {
 // print bare ("427"), anything else with exactly two decimals ("243.25"). With GST the
 // preview is often fractional, and hiding the paise would not match what is charged.
 export const formatRupees = (amount: number): string => {
-  const rounded = Math.round((amount + Number.EPSILON) * 100) / 100
+  const rounded = Math.round(amount * 100) / 100
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2)
 }
 
