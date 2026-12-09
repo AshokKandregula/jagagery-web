@@ -4,13 +4,17 @@ import { useCart } from '../cart/CartContext'
 
 // One product card (design 2e "apothecary label" style): SKU, name, price, add-to-bag.
 export function ProductCard({ product, index }: { product: Product; index?: number }) {
-  const { add } = useCart()
+  const { add, items, setQuantity } = useCart()
   // Prefer a sellable pack, but still show catalog information when all stock is gone.
   const variant = product.variants.find((item) => item.is_active && item.is_available)
     ?? product.variants.find((item) => item.is_active)
     ?? product.variants[0]
   const canBuy = Boolean(variant?.is_active && variant.is_available)
   const lot = variant?.current_lot
+  // How many of this pack the bag already holds. Once it holds any, the button
+  // becomes a − / + stepper; taking it back to zero removes the pack from the bag.
+  const inBag = items.find((item) => item.variantId === variant?.id)?.quantity ?? 0
+  const atLimit = inBag >= (variant?.available_quantity ?? Number.POSITIVE_INFINITY)
 
   function addToBag() {
     if (!variant || !canBuy) return
@@ -39,7 +43,13 @@ export function ProductCard({ product, index }: { product: Product; index?: numb
         </div>
       )}
       {!canBuy && <div className="stock-status" role="status">Out of stock</div>}
-      <div className="card-actions"><Link className="text-link" to={`/shop/${product.id}`}>See details</Link><button className="btn" onClick={addToBag} disabled={!canBuy}>Add to bag</button></div>
+      <div className="card-actions"><Link className="text-link" to={`/shop/${product.id}`}>See details</Link>{variant && inBag > 0
+        ? <div className="stepper" role="group" aria-label={`${product.name} in bag`}>
+            <button aria-label={`Decrease ${product.name}`} onClick={() => setQuantity(variant.id, inBag - 1)}>−</button>
+            <span aria-live="polite">{inBag}</span>
+            <button aria-label={`Increase ${product.name}`} disabled={!canBuy || atLimit} onClick={addToBag}>+</button>
+          </div>
+        : <button className="btn" onClick={addToBag} disabled={!canBuy}>Add to bag</button>}</div>
     </article>
   )
 }

@@ -324,3 +324,52 @@ describe('product card: add to bag', () => {
     expect(savedBag()).toMatchObject([{ variantId: 3, gstRate: '12.00' }])
   })
 })
+
+describe('product card: quantity stepper', () => {
+  const inBag = (quantity: number) => localStorage.setItem('jaggery_cart', JSON.stringify([{
+    variantId: 3, name: 'Anakapalli Bellam Block', sku: 'VAJ-SUG-BLK-500', price: '180.00',
+    packSizeGrams: 500, formDisplay: 'Block', availableQuantity: 12, quantity,
+  }]))
+  const stepper = () => screen.findByRole('group', { name: 'Anakapalli Bellam Block in bag' })
+
+  it('turns Add to bag into a − 1 + stepper after the first click', async () => {
+    host(<ListingRevamp />, '/shop')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add to bag' }))
+
+    expect(within(await stepper()).getByText('1')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add to bag' })).not.toBeInTheDocument()
+  })
+
+  it('+ and − change the quantity in the bag', async () => {
+    inBag(2)
+    host(<ListingRevamp />, '/shop')
+    const group = await stepper()
+
+    await userEvent.click(within(group).getByRole('button', { name: /increase/i }))
+    expect(within(group).getByText('3')).toBeInTheDocument()
+    expect(savedBag()).toMatchObject([{ variantId: 3, quantity: 3 }])
+
+    await userEvent.click(within(group).getByRole('button', { name: /decrease/i }))
+    await userEvent.click(within(group).getByRole('button', { name: /decrease/i }))
+    expect(within(group).getByText('1')).toBeInTheDocument()
+    expect(savedBag()).toMatchObject([{ variantId: 3, quantity: 1 }])
+  })
+
+  it('− at 1 removes the pack and brings Add to bag back', async () => {
+    inBag(1)
+    host(<ListingRevamp />, '/shop')
+
+    await userEvent.click(within(await stepper()).getByRole('button', { name: /decrease/i }))
+
+    expect(await screen.findByRole('button', { name: 'Add to bag' })).toBeInTheDocument()
+    expect(savedBag()).toEqual([])
+  })
+
+  it('+ is disabled at the available stock', async () => {
+    inBag(12)
+    host(<ListingRevamp />, '/shop')
+
+    expect(within(await stepper()).getByRole('button', { name: /increase/i })).toBeDisabled()
+  })
+})
