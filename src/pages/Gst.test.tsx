@@ -325,46 +325,51 @@ describe('product card: add to bag', () => {
   })
 })
 
-describe('add to bag: the button shows how many are in the bag', () => {
-  it('product card counts up on every click', async () => {
-    product = productWith('5.00')
+describe('product card: quantity stepper', () => {
+  const inBag = (quantity: number) => localStorage.setItem('jaggery_cart', JSON.stringify([{
+    variantId: 3, name: 'Anakapalli Bellam Block', sku: 'VAJ-SUG-BLK-500', price: '180.00',
+    packSizeGrams: 500, formDisplay: 'Block', availableQuantity: 12, quantity,
+  }]))
+  const stepper = () => screen.findByRole('group', { name: 'Anakapalli Bellam Block in bag' })
+
+  it('turns Add to bag into a − 1 + stepper after the first click', async () => {
     host(<ListingRevamp />, '/shop')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Add to bag' }))
-    expect(screen.getByRole('button', { name: 'Add to bag · 1 in bag' })).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add to bag · 1 in bag' }))
-    expect(screen.getByRole('button', { name: 'Add to bag · 2 in bag' })).toBeInTheDocument()
-    expect(savedBag()).toMatchObject([{ variantId: 3, quantity: 2 }])
+    expect(within(await stepper()).getByText('1')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add to bag' })).not.toBeInTheDocument()
   })
 
-  it('product card shows what is already in the bag on load', async () => {
-    localStorage.setItem('jaggery_cart', JSON.stringify([{
-      variantId: 3, name: 'Anakapalli Bellam Block', sku: 'VAJ-SUG-BLK-500', price: '180.00',
-      packSizeGrams: 500, formDisplay: 'Block', availableQuantity: 12, quantity: 4,
-    }]))
+  it('+ and − change the quantity in the bag', async () => {
+    inBag(2)
+    host(<ListingRevamp />, '/shop')
+    const group = await stepper()
+
+    await userEvent.click(within(group).getByRole('button', { name: /increase/i }))
+    expect(within(group).getByText('3')).toBeInTheDocument()
+    expect(savedBag()).toMatchObject([{ variantId: 3, quantity: 3 }])
+
+    await userEvent.click(within(group).getByRole('button', { name: /decrease/i }))
+    await userEvent.click(within(group).getByRole('button', { name: /decrease/i }))
+    expect(within(group).getByText('1')).toBeInTheDocument()
+    expect(savedBag()).toMatchObject([{ variantId: 3, quantity: 1 }])
+  })
+
+  it('− at 1 removes the pack and brings Add to bag back', async () => {
+    inBag(1)
     host(<ListingRevamp />, '/shop')
 
-    expect(await screen.findByRole('button', { name: 'Add to bag · 4 in bag' })).toBeInTheDocument()
+    await userEvent.click(within(await stepper()).getByRole('button', { name: /decrease/i }))
+
+    expect(await screen.findByRole('button', { name: 'Add to bag' })).toBeInTheDocument()
+    expect(savedBag()).toEqual([])
   })
 
-  it('product card stops at the available stock', async () => {
-    localStorage.setItem('jaggery_cart', JSON.stringify([{
-      variantId: 3, name: 'Anakapalli Bellam Block', sku: 'VAJ-SUG-BLK-500', price: '180.00',
-      packSizeGrams: 500, formDisplay: 'Block', availableQuantity: 12, quantity: 12,
-    }]))
+  it('+ is disabled at the available stock', async () => {
+    inBag(12)
     host(<ListingRevamp />, '/shop')
 
-    expect(await screen.findByRole('button', { name: 'All 12 in bag' })).toBeDisabled()
-  })
-
-  it('product page says how many of the pack are in the bag', async () => {
-    product = productWith('5.00')
-    host(<ProductDetailRevamp />, '/shop/2', '/shop/:id')
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Increase quantity' }))
-    await userEvent.click(screen.getByRole('button', { name: /add to bag/i }))
-
-    expect(screen.getByRole('button', { name: 'Add to bag · ₹360 · 2 in bag' })).toBeInTheDocument()
+    expect(within(await stepper()).getByRole('button', { name: /increase/i })).toBeDisabled()
   })
 })
