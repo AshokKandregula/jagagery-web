@@ -7,7 +7,7 @@ type Tab = 'story' | 'nutrition' | 'traceability'
 
 export function ProductDetailRevamp() {
   const { id } = useParams()
-  const { add } = useCart()
+  const { add, items } = useCart()
   const [product, setProduct] = useState<Product | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -47,6 +47,8 @@ export function ProductDetailRevamp() {
   const gstRate = product.gst_rate === undefined ? null : Number(product.gst_rate)
   const gstCaption = gstRate === null ? '' : gstRate > 0 ? ` · + ${gstRate}% GST` : ' · no GST'
   const canBuy = Boolean(variant?.is_active && variant.is_available)
+  // How many of the chosen pack the bag already holds, shown on the button.
+  const inBag = items.find((item) => item.variantId === variant?.id)?.quantity ?? 0
   const saving = variant && Number(variant.mrp) > 0
     ? Math.round((1 - Number(variant.price) / Number(variant.mrp)) * 100)
     : 0
@@ -106,7 +108,7 @@ export function ProductDetailRevamp() {
             <span>{quantity}</span>
             <button aria-label="Increase quantity" disabled={!canBuy || quantity >= (variant?.available_quantity ?? 0)} onClick={() => setQuantity(quantity + 1)}>+</button>
           </div>
-          <button className="btn" onClick={addToBag} disabled={!canBuy}>Add to bag · ₹{variant ? (Number(variant.price) * quantity).toFixed(0) : '—'}</button>
+          <button className="btn" onClick={addToBag} disabled={!canBuy}>Add to bag · ₹{variant ? (Number(variant.price) * quantity).toFixed(0) : '—'}{inBag > 0 ? ` · ${inBag} in bag` : ''}</button>
         </div>
         {added && <div className="success-note" role="status">Added to your bag. <Link to="/bag">Review bag →</Link></div>}
         <div className="delivery-note">{canBuy ? <><strong>Stock and lot checked again at checkout</strong><span>Freshness promise · replaced if it hardens</span></> : <><strong>Catalog details remain available</strong><span>Purchase opens after an active pack is allocated to current stock</span></>}</div>

@@ -324,3 +324,47 @@ describe('product card: add to bag', () => {
     expect(savedBag()).toMatchObject([{ variantId: 3, gstRate: '12.00' }])
   })
 })
+
+describe('add to bag: the button shows how many are in the bag', () => {
+  it('product card counts up on every click', async () => {
+    product = productWith('5.00')
+    host(<ListingRevamp />, '/shop')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add to bag' }))
+    expect(screen.getByRole('button', { name: 'Add to bag · 1 in bag' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add to bag · 1 in bag' }))
+    expect(screen.getByRole('button', { name: 'Add to bag · 2 in bag' })).toBeInTheDocument()
+    expect(savedBag()).toMatchObject([{ variantId: 3, quantity: 2 }])
+  })
+
+  it('product card shows what is already in the bag on load', async () => {
+    localStorage.setItem('jaggery_cart', JSON.stringify([{
+      variantId: 3, name: 'Anakapalli Bellam Block', sku: 'VAJ-SUG-BLK-500', price: '180.00',
+      packSizeGrams: 500, formDisplay: 'Block', availableQuantity: 12, quantity: 4,
+    }]))
+    host(<ListingRevamp />, '/shop')
+
+    expect(await screen.findByRole('button', { name: 'Add to bag · 4 in bag' })).toBeInTheDocument()
+  })
+
+  it('product card stops at the available stock', async () => {
+    localStorage.setItem('jaggery_cart', JSON.stringify([{
+      variantId: 3, name: 'Anakapalli Bellam Block', sku: 'VAJ-SUG-BLK-500', price: '180.00',
+      packSizeGrams: 500, formDisplay: 'Block', availableQuantity: 12, quantity: 12,
+    }]))
+    host(<ListingRevamp />, '/shop')
+
+    expect(await screen.findByRole('button', { name: 'All 12 in bag' })).toBeDisabled()
+  })
+
+  it('product page says how many of the pack are in the bag', async () => {
+    product = productWith('5.00')
+    host(<ProductDetailRevamp />, '/shop/2', '/shop/:id')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Increase quantity' }))
+    await userEvent.click(screen.getByRole('button', { name: /add to bag/i }))
+
+    expect(screen.getByRole('button', { name: 'Add to bag · ₹360 · 2 in bag' })).toBeInTheDocument()
+  })
+})
