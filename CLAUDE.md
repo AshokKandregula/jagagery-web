@@ -1,155 +1,91 @@
-# jagagery-web — agent context
+# jagagery-web — agent rules
 
-**Role:** Customer storefront. **Consumes** the API contract. **Builds against** the design system.
-**Stack:** React 18 + Vite 5 + TypeScript 5, React Router 6. Tests: Vitest 2 + Testing Library (jsdom).
+Customer storefront. **Consumes** the API contract, **builds on** the design
+system. React 18 + Vite 5 + TypeScript 5, React Router 6; Vitest 2 + Testing
+Library. Full explanations: [`docs/AGENT-GUIDE.md`](docs/AGENT-GUIDE.md). If
+they differ, this file wins.
 
-> Project-wide rules, the API contract (`../jagagery/contract/openapi.yaml`) and
-> the design system (`../jagagery/docs/design/`) live in the **hub**
-> (`../jagagery/CLAUDE.md` → `docs/project-context.md`). Read that first.
+## Before anything else, read
 
-## Operating mode: Class 2
+1. `../jagagery/CLAUDE.md`, then `../jagagery/docs/project-context.md`
+2. The contract `../jagagery/contract/openapi.yaml`
+3. `../jagagery/docs/standards/00-common.md` + `frontend-react.md` (rule ids FE-xx)
+4. The code and tests of the screen you will change
 
-You are handed **one independent feature or fix** and work on your own from
-brief to finished pull request. A human does not watch the steps — they review
-the PR. So the PR must stand on its own: tested, green, scoped, and honest about
-what was assumed.
+## Operating mode (Class 2)
 
-- You **may**: create a branch, edit code and tests, commit, push the branch,
-  open and update the PR.
-- You **may not**: push to `main`, merge or approve your own PR, enable
-  auto-merge, bypass or change branch protection, edit CI to make a check pass,
-  skip/delete/weaken a failing test, or use `--no-verify` / force-push to `main`.
-- Human review is the gate. GitHub enforces green CI; a human reads the PR and
-  merges it. You never merge, even when every check is green.
+One feature or fix → one branch (`feat|fix|chore/<slug>`) → one PR. A human
+reviews and merges. **Never:** push to `main`, merge or approve your own PR,
+enable auto-merge, change branch protection, edit CI to make a check pass,
+skip/delete/weaken a test, `--no-verify`, force-push.
 
-## Golden rules
+## Protected code — do not touch unless the task names it
 
-1. **Never touch checkout or payment code** unless the task explicitly says so:
-   `src/pages/Checkout.tsx`, `src/pages/CheckoutRevamp.tsx`,
-   `src/pages/Confirmation*.tsx`, and the totals maths in `src/cart/cartMath.ts`.
-2. **No secrets in the repo.** No keys, tokens or real credentials in source,
-   tests or fixtures. Anything in a `VITE_*` variable ships to the browser —
-   it is public by definition.
-3. **The contract is the source of truth.** `src/api/client.ts` mirrors
-   `../jagagery/contract/openapi.yaml`. Never guess an endpoint or a field, and
-   never change a type here to "make it fit" — the backend owns the shape.
-4. **Money is display-only here.** Prices and totals come from the API as
-   decimal strings (₹, 2 dp). Show them; never treat a client-computed total as
-   the truth — the server recomputes every amount at checkout. Totals worked out
-   on the client are a preview only and are never sent to the API as amounts.
-5. **UI comes from the design system.** Use the tokens in
-   `src/styles/tokens.css`; no hard-coded colours, spacing or fonts.
+- `src/pages/Checkout.tsx`, `src/pages/CheckoutRevamp.tsx`
+- `src/pages/Confirmation*.tsx`
+- the totals maths in `src/cart/cartMath.ts`
 
-## Workflow for every task
+## Forbidden patterns
 
-1. **Read first.** Hub context (`../jagagery/docs/project-context.md`), the
-   contract (`../jagagery/contract/openapi.yaml`), this file, and the code +
-   tests of the area you will change.
-2. **Branch** from up-to-date `main`: `feat/<slug>`, `fix/<slug>` or
-   `chore/<slug>`. One task = one branch = one PR.
-3. **Test first.** Write or extend the failing test next to the code (`*.test.ts` / `*.test.tsx`), then
-   implement until it passes (red → green → refactor). Tests must not depend on
-   today's date, the network, or a running backend — mock the API client.
-4. **Thin vertical slice.** One small user-visible behaviour end to end. No
-   drive-by refactors or unrelated clean-ups.
-5. **Backend first.** If the API does not offer what you need, do not invent
-   it here — the change starts in `jagagery-backend` (see "Stop and ask").
-6. **Verify locally** — everything in "Definition of done".
-7. **Open the PR** using the template below, then check CI. If the check fails,
-   fix the cause and push again; never leave a red PR as "done".
+- Secrets in source, tests or fixtures; anything in `VITE_*` ships to the browser
+- An endpoint or field that is not in the contract, or changing a type in
+  `src/api/client.ts` to "make it fit": the backend owns the shape
+- Treating a client-computed total as truth or sending it as an amount: money
+  comes from the API as decimal strings and is display-only
+- Hard-coded colours, spacing or fonts: use `src/styles/tokens.css`
+  (FE-39 to FE-41); a needed value with no token is stop-and-ask
+- Editing the old twin of a screen, or adding a parallel `*Revamp`/`*V2` file:
+  change the file the live route renders (FE-02, FE-04)
+- Logic in components: parsing, maths and formatting go in pure, tested
+  functions (FE-11); routes only in the shell (FE-13)
+- `any`, `@ts-ignore`, non-null `!`, `console.*`, commented-out code (FE-32, FE-35, FE-36)
+- Tests that touch the network, a real backend or today's date: mock the client
+- Drive-by refactors or unrelated clean-ups in a task PR
 
-## Stop and ask (do not guess)
+## API contract
 
-Stop, and put the question in the PR description or ask the human, when:
+`src/api/client.ts` mirrors `../jagagery/contract/openapi.yaml`. Need something
+the contract lacks? That is a backend change first, in `jagagery-backend`.
 
-- the task needs a change in protected code (checkout, confirmation, cart totals);
-- the task needs an endpoint, field or behaviour that is **not in the contract**
-  — that is a backend change first;
-- it needs a new dependency, a new env variable/secret, or a build/CI change;
-- it changes how sign-in, tokens or personal data are stored or sent (DPDP);
-- the design system has no token/component for what the task needs;
-- the brief is ambiguous enough that two reasonable readings give different code;
-- an existing test fails for a reason unrelated to your change.
+## Stop and ask
 
-## Layout
+Protected code · anything not in the contract · a new dependency, env
+variable, secret, build or CI change · how sign-in, tokens or personal data are
+stored or sent (DPDP) · no design token for what you need · an ambiguous brief
+· a failing test unrelated to your change.
 
-```
-index.html · vite.config.ts · tsconfig.json · package.json
-src/
-  main.tsx · App.tsx · AppShell.tsx     entry, routes, shell
-  api/client.ts                         typed API client (mirrors the contract)
-  cart/CartContext.tsx                  cart state
-  cart/cartMath.ts                      pure cart maths            ← protected
-  components/                           shared components
-  pages/                                one file per screen (+ `*Revamp.tsx` variants)
-  pages/Checkout*.tsx · Confirmation*   checkout flow              ← protected
-  styles/tokens.css                     design-system tokens
-  test-setup.ts                         Vitest setup
-```
-
-- Tests sit beside the code they cover (`client.test.ts`, `cartMath.test.ts`,
-  `pages/*.test.tsx`).
-- Keep logic out of components: pure functions are unit-tested separately from
-  UI. `CartContext` holds state; components render.
-- React/TS conventions; small components; clear names; comments explain *why*.
-
-## Build & test
+## Commands
 
 ```bash
 npm install
-npm test          # vitest run — must pass
-npm run build     # tsc -b && vite build — must be clean (this is the type check)
-npm run dev       # local dev server; Vite proxies /api → :8000
+npm test                                   # all tests (vitest run)
+npx vitest run src/cart/cartMath.test.ts   # one test file (seconds)
+npx vitest run -t "quantity stepper"       # tests whose name matches
+npx tsc -b                                 # type check only
+npm run build                              # tsc -b && vite build (must be clean)
+npm run dev                                # dev server; /api proxied to :8000
 ```
+
+Test first: write the failing test beside the code (`*.test.ts(x)`), then make
+it pass. Run the one file while working, `npm test` and the build before the PR.
 
 ## Definition of done
 
-1. `npm test` passes.
-2. `npm run build` is clean (no TypeScript errors).
-3. New behaviour has a test; a bug fix has a test that failed before the fix.
-4. Only contract endpoints/fields are used; only design tokens for styling.
-5. No secrets, no `console.log`, no commented-out code, no unrelated files
-   (`dist/` and `*.tsbuildinfo` are build output — do not commit changes to them).
-6. Work is on a branch and opened as a **pull request with assumptions noted**.
-   Never push to `main`.
-7. The `test` CI check is green on the PR.
+1. `npm test` passes and `npm run build` is clean
+2. New behaviour has a test; a bug fix has a test that failed before the fix
+3. Only contract endpoints and fields; only design tokens for styling
+4. No secrets, `console.log`, commented-out code or unrelated files
+   (`dist/`, `*.tsbuildinfo` are build output)
+5. PR opened from a branch with the template (`.github/pull_request_template.md`)
+   filled in, assumptions listed, screenshots if the UI changed; CI `test` green
+6. An agentic lesson or a founder correction is recorded in the hub
+   (`../jagagery/docs/class3/journal.json`)
 
-## Pull request template
+## Where things are
 
-```
-## What
-<the behaviour that changed, in 1–3 bullets>
+`src/main.tsx`, `App.tsx`, `AppShell.tsx` entry and routes · `src/api/client.ts`
+API client · `src/cart/` cart state and maths · `src/components/` shared ·
+`src/pages/` one file per screen · `src/styles/tokens.css` design tokens ·
+layout, CI and protection detail in [`docs/AGENT-GUIDE.md`](docs/AGENT-GUIDE.md).
 
-## Why
-<the task / issue this delivers>
-
-## How verified
-- npm test              → <result>
-- npm run build         → <result>
-
-## Assumptions
-<every decision you made that the brief did not spell out>
-
-## Contract
-<"uses existing endpoints only" | which endpoints/fields, and the backend PR they depend on>
-
-## Screens touched
-<pages/screens changed; screenshots if the UI changed>
-
-## Not done / follow-ups
-<anything left out, or "none">
-```
-
-## CI and branch protection
-
-`.github/workflows/ci.yml` runs on every PR and on push to `main`:
-
-| Check | What it runs |
-|-------|--------------|
-| `test` | `npm ci` → `npm test` → `npm run build` (Node 20) |
-
-`main` is protected: PR required, `test` required with the branch up to date,
-conversations resolved, no bypass (admins included), no force pushes. GitHub
-does not enforce an approval (one account cannot approve its own PRs), so the
-human review is the merge itself. Details and the readiness checklist are in
-the hub: `../jagagery/docs/CLASS2-SETUP.md`.
+This file must stay under 120 lines (CI checks it).
