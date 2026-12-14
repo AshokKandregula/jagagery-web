@@ -12,6 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Agent rules stay short and dense (Class 3 milestone M01); detail lives
+      # in docs/AGENT-GUIDE.md.
+      - name: CLAUDE.md is under 120 lines
+        run: test "$(wc -l < CLAUDE.md)" -le 120 || { echo "CLAUDE.md has $(wc -l < CLAUDE.md) lines; move detail to docs/AGENT-GUIDE.md"; exit 1; }
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
