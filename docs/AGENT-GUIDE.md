@@ -105,7 +105,28 @@ npm install
 npm test          # vitest run — must pass
 npm run build     # tsc -b && vite build — must be clean (this is the type check)
 npm run dev       # local dev server; Vite proxies /api → :8000
+npm run e2e       # Playwright browser tests (e2e/) against the production build
+npm run e2e:update  # rewrite the visual references (Linux CI image only)
 ```
+
+### Browser tests (Playwright)
+
+- `e2e/checkout.spec.ts` walks the customer journey (home, listing, product,
+  bag, sign-in, checkout, confirmation) plus a rejected order and an empty bag,
+  with a named screenshot attached at each step.
+- `e2e/visual.spec.ts` compares the key screens at 1280x800 and 375x812 with
+  reference images in `e2e/__screenshots__/`, pixel for pixel.
+- Every `/api/` call is answered by the fake backend in `e2e/fakeApi.ts`, with
+  data in `e2e/fixtures.ts` shaped exactly like the contract. A call with no
+  fake route fails the test: add the route from the contract, never let it
+  through. Orders and payments need the test token, as on the real API.
+- **Visual references are made on Linux in CI.** Fonts and anti-aliasing
+  differ by platform, so the visual tests skip on Windows and macOS and the
+  reference names carry no platform. To add or refresh references, run
+  `npm run e2e:update` in the CI image (or take the images from the
+  `playwright-results` artifact of a CI run) and review each image in the PR.
+- Results (screenshots, failure video and trace, HTML report) are in
+  `test-results/` and `playwright-report/` locally and in the CI artifact.
 
 ## Definition of done
 
@@ -126,8 +147,9 @@ npm run dev       # local dev server; Vite proxies /api → :8000
 | Check | What it runs |
 |-------|--------------|
 | `test` | `npm ci` → `npm test` → `npm run build` (Node 20) |
+| `e2e` | `npm ci` → Playwright chromium → `npm run e2e`; uploads `playwright-results` (`.github/workflows/e2e.yml`, apart from `ci.yml` because the local CI runs `ci.yml` only) |
 
-`main` is protected: PR required, `test` required with the branch up to date,
+`main` is protected: PR required, `test` (and, once added, `e2e`) required with the branch up to date,
 conversations resolved, no bypass (admins included), no force pushes. GitHub
 does not enforce an approval (one account cannot approve its own PRs), so the
 human review is the merge itself. Details and the readiness checklist are in

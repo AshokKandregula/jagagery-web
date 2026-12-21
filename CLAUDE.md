@@ -73,7 +73,11 @@ npx vitest run -t "quantity stepper"       # tests whose name matches
 npx tsc -b                                 # type check only
 npm run build                              # tsc -b && vite build (must be clean)
 npm run dev                                # dev server; /api proxied to :8000
+npm run e2e                                # Playwright browser tests, fake API (e2e/)
 ```
+
+Visual references (`e2e/__screenshots__/`) are made and compared on Linux in
+CI only; never commit ones made on Windows or macOS.
 
 Test first: write the test beside the code (`*.test.ts(x)`), run it and see it
 fail, then make it pass. Run the one file while working, `npm test` and the build before the PR.

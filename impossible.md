@@ -6,13 +6,15 @@ starting a task. When you hit a new one, add it here and log the event in
 
 ## Tests
 
-- Tests never call the network or a running backend: mock `src/api/client.ts`.
+- Tests never call the network or a running backend: mock `src/api/client.ts`;
+  browser tests answer every `/api/` call from `e2e/fakeApi.ts`.
+- Visual references are never made on Windows or macOS; only in the Linux CI image.
 - Never skip or loosen a test to get green.
 
 ## Code
 
 - Checkout, confirmation and cart totals are protected unless the task names them.
-- No new dependency (Playwright included) without the founder's decision.
+- No new dependency without the founder's decision (`@playwright/test` is approved, for `e2e/` only).
 
 ## Windows shell traps
 
