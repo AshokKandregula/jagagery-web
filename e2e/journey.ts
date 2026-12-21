@@ -44,6 +44,16 @@ export async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/checkout$/)
 }
 
+/** Two 500 g blocks in the bag, signed in, at the review step of checkout. */
+export async function reachReview(page: Page, coupon?: string) {
+  await addBlocksToBag(page, 2)
+  await signIn(page)
+  await fillAddress(page)
+  await page.getByRole('button', { name: 'Continue to payment' }).click()
+  if (coupon) await page.getByRole('textbox', { name: /Harvest code/ }).fill(coupon)
+  await page.getByRole('button', { name: 'Review order' }).click()
+}
+
 /** Fill the delivery address (state is prefilled) and move to payment. */
 export async function fillAddress(page: Page) {
   await page.getByLabel('Full name', { exact: true }).fill('Test Customer')

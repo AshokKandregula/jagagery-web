@@ -127,6 +127,14 @@ npm run e2e:update  # rewrite the visual references (Linux CI image only)
   `playwright-results` artifact of a CI run) and review each image in the PR.
 - Results (screenshots, failure video and trace, HTML report) are in
   `test-results/` and `playwright-report/` locally and in the CI artifact.
+- First references: the first CI run fails on each missing image but writes
+  it into `e2e/__screenshots__/`, which the `playwright-results` artifact
+  includes. Review the images, commit them, re-run. The runner is pinned
+  (`ubuntu-24.04`) so fonts do not drift; moving it means new references.
+- Limit: `npm run build` type-checks `src/` only. Playwright runs the `e2e/`
+  files without a type check (a type check would need `@types/node`, a new
+  dependency), so a fixture that drifts from a `client.ts` type shows only in
+  the editor.
 
 ## Definition of done
 

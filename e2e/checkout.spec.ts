@@ -1,6 +1,6 @@
 import { expect, test } from './fakeApi'
-import { outOfStockError, pendingPayment, placedOrder } from './fixtures'
-import { addBlocksToBag, fillAddress, shellReady, signIn, snap, summaryCard, summaryRow } from './journey'
+import { outOfStockError, pendingPayment, placedOrder, products } from './fixtures'
+import { fillAddress, reachReview, shellReady, signIn, snap, summaryCard, summaryRow } from './journey'
 
 test.describe('customer checkout journey', () => {
   test('a customer finds a pack, buys two and sees the order the server placed', async ({ page, api }, testInfo) => {
@@ -58,6 +58,8 @@ test.describe('customer checkout journey', () => {
     await expect(page.getByText('1 Test Street, Testpur · 531001')).toBeVisible()
     await snap(page, testInfo, '06-checkout-review')
 
+    // ₹427 is the client's preview before the server prices the order, on
+    // purpose: the confirmation below must show the server's ₹389.20 instead.
     await page.getByRole('button', { name: 'Pay securely · ₹427' }).click()
 
     await expect(page).toHaveURL(new RegExp(`/order/${placedOrder.id}$`))
@@ -88,18 +90,15 @@ test.describe('customer checkout journey', () => {
 
   test('an order the server rejects for stock keeps the customer on checkout with the bag intact', async ({ page, api }, testInfo) => {
     api.set('POST /api/orders/', () => ({ status: 400, body: outOfStockError }))
-    await addBlocksToBag(page, 2)
-    await signIn(page)
-    await fillAddress(page)
-    await page.getByRole('button', { name: 'Continue to payment' }).click()
-    await page.getByRole('button', { name: 'Review order' }).click()
+    await reachReview(page)
 
     await page.getByRole('button', { name: 'Pay securely · ₹427' }).click()
 
     const alert = page.getByRole('alert')
     await expect(alert).toContainText('We kept your order details.')
-    // DRF sends this error as a bare list, which the client cannot read, so the
-    // customer sees the generic message (recorded as a finding in the PR).
+    // Product defect (tracked): DRF sends the stock reason as a bare list and
+    // `detailOf` reads only `detail`, so the reason is lost and the customer
+    // sees the generic text. This line changes when the client is fixed.
     await expect(alert).toContainText('Checkout failed.')
     await expect(page).toHaveURL(/\/checkout$/)
     await expect(page.getByRole('button', { name: 'Pay securely · ₹427' })).toBeEnabled()
@@ -107,6 +106,78 @@ test.describe('customer checkout journey', () => {
     expect(api.calls('POST /api/orders/')).toHaveLength(1)
     expect(api.calls('POST /api/payments/')).toEqual([])
     await snap(page, testInfo, 'checkout-out-of-stock')
+  })
+
+  test('an order refused for an expired sign-in asks the customer to sign in and starts no payment', async ({ page, api }, testInfo) => {
+    api.set('POST /api/orders/', () => ({ status: 401, body: { detail: 'Invalid token.' } }))
+    await reachReview(page)
+
+    await page.getByRole('button', { name: 'Pay securely · ₹427' }).click()
+
+    await expect(page.getByRole('alert')).toContainText('Please sign in to place your order.')
+    await expect(page).toHaveURL(/\/checkout$/)
+    await expect(page.getByRole('link', { name: /^Bag/ })).toHaveText('Bag 2')
+    expect(api.calls('POST /api/orders/')).toHaveLength(1)
+    expect(api.calls('POST /api/payments/')).toEqual([])
+    await snap(page, testInfo, 'checkout-signed-out')
+  })
+
+  test('a payment that cannot start keeps the placed order, and the retry pays it without a second order', async ({ page, api }, testInfo) => {
+    api.set('POST /api/payments/', () => ({ status: 503 }))
+    await reachReview(page, 'HARVEST10')
+
+    await page.getByRole('button', { name: 'Pay securely · ₹427' }).click()
+
+    await expect(page.getByRole('alert')).toContainText('Order saved, but payment could not start.')
+    await expect(page).toHaveURL(/\/checkout$/)
+    // From here the button and the summary show the placed order's own total.
+    const retry = page.getByRole('button', { name: 'Pay securely · ₹389.20' })
+    await expect(retry).toBeVisible()
+    await expect(summaryRow(summaryCard(page, 'Your order'), 'Order total')).toContainText('₹389.20')
+    await snap(page, testInfo, 'checkout-payment-failed')
+
+    api.set('POST /api/payments/', () => ({ status: 201, body: pendingPayment }))
+    await retry.click()
+
+    await expect(page).toHaveURL(new RegExp(`/order/${placedOrder.id}$`))
+    expect(api.calls('POST /api/orders/')).toHaveLength(1)
+    expect(api.calls('POST /api/payments/')).toEqual([{ order: placedOrder.id }, { order: placedOrder.id }])
+    expect(api.calls(`POST /api/payments/${pendingPayment.id}/confirm/`)).toHaveLength(1)
+  })
+
+  test('an unknown coupon is refused with an error and nothing is discounted or paid', async ({ page, api }, testInfo) => {
+    // A field error from OrderCreateSerializer.validate_coupon, as DRF sends it.
+    api.set('POST /api/orders/', () => ({ status: 400, body: { coupon: ['Unknown coupon code.'] } }))
+    await reachReview(page, 'NOSUCHCODE')
+
+    await page.getByRole('button', { name: 'Pay securely · ₹427' }).click()
+
+    const alert = page.getByRole('alert')
+    await expect(alert).toContainText('We kept your order details.')
+    // Same defect as the stock case: the field message is lost by `detailOf`.
+    await expect(alert).toContainText('Checkout failed.')
+    await expect(page).toHaveURL(/\/checkout$/)
+    const summary = summaryCard(page, 'Your order')
+    await expect(summaryRow(summary, 'Discount')).toHaveCount(0)
+    await expect(summaryRow(summary, 'Preview total')).toContainText('₹427')
+    expect(api.calls('POST /api/orders/')).toEqual([expect.objectContaining({ coupon: 'NOSUCHCODE' })])
+    expect(api.calls('POST /api/payments/')).toEqual([])
+    await snap(page, testInfo, 'checkout-unknown-coupon')
+  })
+
+  test('a catalog that fails to load shows the failed state, not an empty catalog', async ({ page, api }, testInfo) => {
+    api.set('GET /api/products/', () => ({ status: 500, body: { detail: 'Server error.' } }))
+    await page.goto('/shop')
+
+    await expect(page.getByRole('alert')).toContainText('We could not read the harvest right now.')
+    await expect(page.getByRole('heading', { name: 'No catalog match.' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Classic Jaggery Block' })).toHaveCount(0)
+    await snap(page, testInfo, 'listing-failed')
+
+    api.set('GET /api/products/', () => ({ status: 200, body: products }))
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByRole('heading', { name: 'Classic Jaggery Block' })).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
   })
 
   test('an empty bag offers no way to check out', async ({ page, api }, testInfo) => {

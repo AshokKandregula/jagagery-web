@@ -12,10 +12,12 @@ export default defineConfig({
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   expect: {
-    toHaveScreenshot: { maxDiffPixelRatio: 0 },
+    toHaveScreenshot: { maxDiffPixelRatio: 0, threshold: 0, animations: 'disabled', caret: 'hide' },
   },
   use: {
     baseURL: `http://localhost:${PORT}`,
+    locale: 'en-IN',
+    timezoneId: 'Asia/Kolkata',
     screenshot: 'on',
     video: 'retain-on-failure',
     trace: 'retain-on-failure',
