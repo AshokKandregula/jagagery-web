@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearToken, confirmPayment, createOrder, fetchOffers, fetchPaymentOptions, OrderNotPayableError, requestOtp, setToken, startPayment, verifyOtp } from './client'
+import { clearToken, confirmPayment, createOrder, fetchOffers, fetchOrder, fetchPaymentOptions, OrderNotPayableError, requestOtp, setToken, startPayment, verifyOtp } from './client'
 
 function jsonResponse(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
@@ -96,6 +96,16 @@ describe('offers client', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/payments/options/')
     fetchMock.mockResolvedValue(jsonResponse(500, {}))
     await expect(fetchPaymentOptions()).rejects.toThrow('Payment options')
+  })
+
+  it('a lost connection is told in words on every step of ordering and paying', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    const address = { name: 'A', phone: '1', line: 'l', city: 'c', pincode: '531001', state: 's' }
+    const proof = { razorpay_payment_id: 'pay_1', razorpay_signature: 'abc' }
+    for (const request of [
+      () => createOrder({ items: [], address }), () => fetchOrder(7),
+      () => startPayment(7), () => confirmPayment(9, proof),
+    ]) await expect(request()).rejects.toThrow('We could not reach the shop.')
   })
 
   it('startPayment tells an order that must be placed again from one that can be retried', async () => {

@@ -24,7 +24,11 @@ const placed: Order = {
   id: 7, code: 'VAJ-0007', status: 'PENDING', status_display: 'To pack', payment_method: 'UPI',
   ship_name: 'Test Customer', ship_city: 'Vizag', ship_state: 'Andhra Pradesh',
   subtotal: '360.00', discount: '0.00', shipping: '49.00', tax: '18.00', total: '427.00',
-  coupon_code: '', reserved_kg: '1.00', created_at: '2026-01-01T00:00:00Z', items: [],
+  coupon_code: '', reserved_kg: '1.00', created_at: '2026-01-01T00:00:00Z',
+  items: [{
+    id: 1, variant: 3, variant_sku: 'BLK', product_name: 'Bellam Block', form: 'BLOCK',
+    pack_size_grams: 500, lot_code: null, quantity: 2, unit_price: '180.00', line_total: '360.00',
+  }],
   payment_due_at: null,
 }
 const unpaid: Order = {
@@ -81,6 +85,7 @@ describe('checkout', () => {
     expect(screen.getByText(/Order VAJ-0007 is already placed/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '← Change address' })).not.toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toBeDisabled()
+    expect(screen.getByLabelText(/Harvest code/)).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Review order' }))
     expect(JSON.parse(localStorage.getItem('jaggery_cart') ?? '[]')).toHaveLength(1)
 
@@ -166,6 +171,8 @@ describe('the order page', () => {
     await user.click(screen.getByRole('button', { name: 'Pay now · ₹427.00' }))
     expect(payForOrder).toHaveBeenCalledWith(unpaid)
     expect(await screen.findByText('Order confirmed')).toBeInTheDocument()
+    // The bag was this order: left full, it would be bought twice.
+    expect(JSON.parse(localStorage.getItem('jaggery_cart') ?? '[]')).toHaveLength(0)
   })
 
   it('keeps the order payable when that payment fails too', async () => {

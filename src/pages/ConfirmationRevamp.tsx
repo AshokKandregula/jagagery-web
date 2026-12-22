@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { fetchCertificate, fetchOrder, type Certificate, type Order } from '../api/client'
+import { isBagOfOrder } from '../cart/bagOrder'
+import { useCart } from '../cart/CartContext'
 import { payForOrder } from '../payments/payForOrder'
 
 export function ConfirmationRevamp() {
@@ -21,6 +23,7 @@ interface UnpaidOrderProps {
 }
 
 function UnpaidOrder({ order, onPaid, onUpdate }: UnpaidOrderProps) {
+  const { items, clear } = useCart()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -29,6 +32,7 @@ function UnpaidOrder({ order, onPaid, onUpdate }: UnpaidOrderProps) {
     setError('')
     try {
       await payForOrder(order)
+      if (isBagOfOrder(items, order)) clear()
       onPaid()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The payment could not start.')

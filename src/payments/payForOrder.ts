@@ -1,4 +1,4 @@
-import { confirmPayment, startPayment, type Order } from '../api/client'
+import { confirmPayment, ConnectionError, startPayment, type Order } from '../api/client'
 import { openCheckout } from './razorpayCheckout'
 
 // The one way to pay for an order, used by checkout and by the order page.
@@ -7,24 +7,13 @@ const PAY_AGAIN = 'You can pay again for the same order.'
 const NOT_CONFIRMED =
   'Your bank has not confirmed this payment yet. Check again in a minute before paying again.'
 
-const NO_CONNECTION = 'We could not reach the shop. Check your connection and try again.'
-
-/** fetch throws a TypeError when the connection fails; the customer gets words instead. */
-async function orSay<T>(message: string, request: Promise<T>): Promise<T> {
-  try {
-    return await request
-  } catch (err) {
-    throw err instanceof TypeError ? new Error(message) : err
-  }
-}
-
 /**
  * Resolves only when the order is paid, or placed with cash on delivery. Otherwise it
  * throws what to tell the customer.
  */
 export async function payForOrder(order: Pick<Order, 'id' | 'code' | 'payment_method'>): Promise<void> {
   // Starting again is safe: the server first asks Razorpay whether an earlier try went through.
-  const payment = await orSay(NO_CONNECTION, startPayment(order.id))
+  const payment = await startPayment(order.id)
   if (payment.provider === 'COD' || payment.status === 'PAID') return
   if (!payment.checkout) throw new Error(NOT_CONFIRMED)
 
@@ -34,7 +23,9 @@ export async function payForOrder(order: Pick<Order, 'id' | 'code' | 'payment_me
     throw new Error(`${reason.replace(/[.\s]*$/, '.')} ${PAY_AGAIN}`)
   }
 
-  // The connection may drop after the money was sent.
-  const confirmed = await orSay(NOT_CONFIRMED, confirmPayment(payment.id, result.proof))
+  const confirmed = await confirmPayment(payment.id, result.proof).catch((err: unknown) => {
+    // The customer has paid; only the answer was lost.
+    throw err instanceof ConnectionError ? new Error(NOT_CONFIRMED) : err
+  })
   if (confirmed.status !== 'PAID') throw new Error(NOT_CONFIRMED)
 }

@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { confirmPayment, startPayment, type Payment } from '../api/client'
+import { confirmPayment, ConnectionError, startPayment, type Payment } from '../api/client'
 import { payForOrder } from './payForOrder'
 import { openCheckout } from './razorpayCheckout'
 
-vi.mock('../api/client', () => ({ startPayment: vi.fn(), confirmPayment: vi.fn() }))
+vi.mock('../api/client', async () => ({
+  ...await vi.importActual<typeof import('../api/client')>('../api/client'),
+  startPayment: vi.fn(),
+  confirmPayment: vi.fn(),
+}))
 vi.mock('./razorpayCheckout', () => ({ openCheckout: vi.fn() }))
 
 const order = { id: 501, code: 'VAJ-1', payment_method: 'UPI' }
@@ -50,13 +54,8 @@ describe('payForOrder', () => {
   })
 
   it('says the same when the connection drops after the money was sent', async () => {
-    vi.mocked(confirmPayment).mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.mocked(confirmPayment).mockRejectedValue(new ConnectionError('No connection.'))
     await expect(payForOrder(order)).rejects.toThrow('Your bank has not confirmed this payment yet.')
-  })
-
-  it('says so in plain words when the shop cannot be reached', async () => {
-    vi.mocked(startPayment).mockRejectedValue(new TypeError('Failed to fetch'))
-    await expect(payForOrder(order)).rejects.toThrow('We could not reach the shop.')
   })
 
   it('passes on what the server says when it refuses the proof', async () => {
