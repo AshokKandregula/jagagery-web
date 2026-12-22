@@ -96,10 +96,7 @@ test.describe('customer checkout journey', () => {
 
     const alert = page.getByRole('alert')
     await expect(alert).toContainText('We kept your order details.')
-    // Product defect (tracked): DRF sends the stock reason as a bare list and
-    // `detailOf` reads only `detail`, so the reason is lost and the customer
-    // sees the generic text. This line changes when the client is fixed.
-    await expect(alert).toContainText('Checkout failed.')
+    await expect(alert).toContainText('Classic Jaggery Block 500 g does not have enough sellable stock.')
     await expect(page).toHaveURL(/\/checkout$/)
     await expect(page.getByRole('button', { name: 'Pay securely · ₹427' })).toBeEnabled()
     await expect(page.getByRole('link', { name: /^Bag/ })).toHaveText('Bag 2')
@@ -154,8 +151,7 @@ test.describe('customer checkout journey', () => {
 
     const alert = page.getByRole('alert')
     await expect(alert).toContainText('We kept your order details.')
-    // Same defect as the stock case: the field message is lost by `detailOf`.
-    await expect(alert).toContainText('Checkout failed.')
+    await expect(alert).toContainText('Unknown coupon code.')
     await expect(page).toHaveURL(/\/checkout$/)
     const summary = summaryCard(page, 'Your order')
     await expect(summaryRow(summary, 'Discount')).toHaveCount(0)

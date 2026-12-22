@@ -103,10 +103,33 @@ function authHeaders(): Record<string, string> {
   return t ? { Authorization: `Token ${t}` } : {}
 }
 
+// DRF puts readable text under `detail` or inside lists. Any other bare string
+// may be a machine code, and multi-line or markup text is a trace or an error page.
+function serverMessages(body: unknown): string[] {
+  if (Array.isArray(body)) {
+    return body.flatMap((entry: unknown) => (typeof entry === 'string' ? readableText(entry) : serverMessages(entry)))
+  }
+  if (typeof body !== 'object' || body === null) return []
+  if ('detail' in body) {
+    return typeof body.detail === 'string' ? readableText(body.detail) : serverMessages(body.detail)
+  }
+  return Object.values(body).flatMap(serverMessages)
+}
+
+function readableText(raw: string): string[] {
+  const text = raw.trim()
+  return text === '' || text.startsWith('<') || text.includes('\n') ? [] : [text]
+}
+
+function joinSentences(messages: string[]): string {
+  const unique = [...new Set(messages)]
+  if (unique.length < 2) return unique.join('')
+  return unique.map((text) => (/[.!?]$/.test(text) ? text : `${text}.`)).join(' ')
+}
+
 async function detailOf(res: Response, fallback: string): Promise<string> {
   try {
-    const data = await res.json()
-    return (data && data.detail) || fallback
+    return joinSentences(serverMessages(await res.json())) || fallback
   } catch {
     return fallback
   }
