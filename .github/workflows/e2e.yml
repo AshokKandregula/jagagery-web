@@ -28,6 +28,16 @@ jobs:
       - run: npm run e2e
       # Screenshots, failure videos, traces, the HTML report and any reference
       # image written for a missing baseline, kept for review.
+      # THROWAWAY (never merged): print the Linux reference images into the log,
+      # because the cloud session that made this branch cannot reach artifacts.
+      - name: Print reference images
+        if: always()
+        run: |
+          tar czf /tmp/refs.tgz e2e/__screenshots__
+          sha256sum /tmp/refs.tgz
+          echo "REFS-BEGIN"
+          base64 -w 3000 /tmp/refs.tgz
+          echo "REFS-END"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
