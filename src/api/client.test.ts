@@ -104,6 +104,8 @@ describe('server error messages', () => {
       'A valid integer is required.'],
     ['the same message on two fields', { address: { name: ['This field is required.'], city: ['This field is required.'] } },
       'This field is required.'],
+    ['a blank message beside a real one', { coupon: ['  ', 'Unknown coupon code.'] }, 'Unknown coupon code.'],
+    ['a null field beside a real message', { address: null, coupon: ['Unknown coupon code.'] }, 'Unknown coupon code.'],
     ['a detail that is a list', { detail: ['Invalid phone.', 'Invalid code.'] }, 'Invalid phone. Invalid code.'],
   ])('shows the server text for %s', async (_case, body, message) => {
     expect(await checkoutError(jsonResponse(400, body))).toEqual(new Error(message))
@@ -112,8 +114,6 @@ describe('server error messages', () => {
   it.each<[string, unknown]>([
     ['an empty list', []],
     ['an empty object', {}],
-    ['null', null],
-    ['a blank message', { coupon: ['  '] }],
     ['a detail that is a number', { detail: 42 }],
     ['a detail that is an object without messages', { detail: { code: 'not_found' } }],
     ['a machine code without a message', { code: 'server_error' }],
