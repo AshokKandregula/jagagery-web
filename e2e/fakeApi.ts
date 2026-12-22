@@ -13,7 +13,13 @@ export interface FakeApi {
   set(route: string, handler: Handler): void
   /** JSON bodies the app sent to one route, in order. */
   calls(route: string): unknown[]
+  /** How the customer ends Razorpay's window from now on. `paid` unless a test says otherwise. */
+  razorpay(ending: RazorpayEnding): void
+  /** The options the app opened Razorpay's window with, in order. */
+  windows(): Promise<unknown[]>
 }
+
+export type RazorpayEnding = 'paid' | 'closed' | 'failed'
 
 const ok = (body: unknown): Handler => () => ({ status: 200, body })
 const created = (body?: unknown): Handler => () => ({ status: 201, body })
@@ -27,20 +33,44 @@ function defaultRoutes(): Map<string, Handler> {
     ['POST /api/auth/otp/verify/', ok({ token: data.TEST_TOKEN, customer: data.customer })],
     ['POST /api/orders/', created(data.placedOrder)],
     [`GET /api/orders/${data.placedOrder.id}/`, ok(data.placedOrder)],
+    ['GET /api/payments/options/', ok({ is_online_available: true })],
     ['POST /api/payments/', created(data.pendingPayment)],
     [`POST /api/payments/${data.pendingPayment.id}/confirm/`, ok(data.paidPayment)],
     [`GET /api/batches/${data.certificate.lot}/certificate/`, ok(data.certificate)],
   ])
 }
 
+// Stands in for https://checkout.razorpay.com/v1/checkout.js. No browser test reaches Razorpay.
+const razorpayScript = (ending: RazorpayEnding) => `
+  window.razorpayWindows = window.razorpayWindows || []
+  window.razorpayEnding = ${JSON.stringify(ending)}
+  window.Razorpay = class {
+    constructor(options) { this.options = options }
+    on(event, handler) { this.failed = handler }
+    open() {
+      window.razorpayWindows.push(JSON.parse(JSON.stringify(this.options)))
+      setTimeout(() => {
+        if (window.razorpayEnding === 'paid') return this.options.handler(${JSON.stringify(data.proof)})
+        if (window.razorpayEnding === 'failed') this.failed({ error: { description: 'Declined by the test bank.' } })
+        this.options.modal.ondismiss()
+      })
+    }
+  }`
+
 // Like the real API, these need `Authorization: Token <key>`.
-const needsToken = (path: string) => path.startsWith('/api/orders/') || path.startsWith('/api/payments/')
+const needsToken = (path: string) => path.startsWith('/api/orders/')
+  || (path.startsWith('/api/payments/') && path !== '/api/payments/options/')
 
 export const test = base.extend<{ api: FakeApi }>({
   api: [async ({ page }, use) => {
     const routes = defaultRoutes()
     const received = new Map<string, unknown[]>()
     const unknown: string[] = []
+    let ending: RazorpayEnding = 'paid'
+
+    await page.route('https://checkout.razorpay.com/**', (route) => (
+      route.fulfill({ contentType: 'text/javascript', body: razorpayScript(ending) })
+    ))
 
     await page.route('**/api/**', async (route) => {
       const request = route.request()
@@ -62,6 +92,11 @@ export const test = base.extend<{ api: FakeApi }>({
     await use({
       set: (key, handler) => { routes.set(key, handler) },
       calls: (key) => received.get(key) ?? [],
+      razorpay: (next) => {
+        ending = next
+        void page.evaluate((value) => { Object.assign(window, { razorpayEnding: value }) }, next)
+      },
+      windows: () => page.evaluate(() => (window as Window & { razorpayWindows?: unknown[] }).razorpayWindows ?? []),
     })
 
     expect(unknown, 'The app called API routes the fake backend does not have. '

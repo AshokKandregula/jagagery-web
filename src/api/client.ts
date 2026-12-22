@@ -156,6 +156,8 @@ export interface Order {
   ship_name: string; ship_city: string; ship_state: string
   subtotal: string; discount: string; shipping: string; tax?: string; total: string; coupon_code: string
   reserved_kg: string; items: OrderItemRead[]; created_at: string
+  // Set while an online order is unpaid; null once paid. Optional: an older backend omits it.
+  payment_due_at?: string | null
 }
 
 export interface CheckoutInput {
@@ -182,7 +184,36 @@ export async function fetchOrder(id: number): Promise<Order> {
   return res.json()
 }
 
-export interface Payment { id: number; order: number; provider: string; status: string; amount: string }
+// --- Payments ----------------------------------------------------------------
+// contract: RazorpayCheckout
+export interface RazorpayCheckout {
+  key_id: string
+  razorpay_order_id: string
+  amount_paise: number
+  currency: string
+}
+
+// contract: Payment
+export interface Payment {
+  id: number; order: number; provider: string; status: string; amount: string
+  // Set while the order can be paid online now, otherwise null.
+  checkout: RazorpayCheckout | null
+}
+
+// contract: PaymentConfirm
+export interface PaymentProof {
+  razorpay_payment_id: string
+  razorpay_signature: string
+}
+
+// contract: PaymentOptions
+export interface PaymentOptions { is_online_available: boolean }
+
+export async function fetchPaymentOptions(): Promise<PaymentOptions> {
+  const res = await fetch('/api/payments/options/')
+  if (!res.ok) throw new Error(`Payment options request failed: ${res.status}`)
+  return res.json()
+}
 
 export async function startPayment(order: number): Promise<Payment> {
   const res = await fetch('/api/payments/', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ order }) })
@@ -190,8 +221,12 @@ export async function startPayment(order: number): Promise<Payment> {
   return res.json()
 }
 
-export async function confirmPayment(payment: number): Promise<Payment> {
-  const res = await fetch(`/api/payments/${payment}/confirm/`, { method: 'POST', headers: authHeaders() })
+export async function confirmPayment(payment: number, proof: PaymentProof): Promise<Payment> {
+  const res = await fetch(`/api/payments/${payment}/confirm/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(proof),
+  })
   if (!res.ok) throw new Error(await detailOf(res, 'Payment confirmation is still pending.'))
   return res.json()
 }

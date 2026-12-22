@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { fetchCertificate, fetchOrder, type Certificate, type Order } from '../api/client'
+import { payForOrder } from '../payments/payForOrder'
 
 export function ConfirmationRevamp() {
   const { id } = useParams(); const [order, setOrder] = useState<Order | null>(null), [certificate, setCertificate] = useState<Certificate | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
@@ -8,5 +9,47 @@ export function ConfirmationRevamp() {
   useEffect(load, [id])
   if (loading) return <section className="container"><div className="loading">Preparing your certificate…</div></section>
   if (error || !order) return <section className="container page-top state-panel"><p>{error || 'Order not found.'}</p><button className="btn ghost" onClick={load}>Try again</button></section>
+  if (order.payment_due_at) return <UnpaidOrder order={order} onPaid={load} />
+  if (order.status === 'CANCELLED') return <CancelledOrder code={order.code} />
   return <section className="confirmation"><header className="confirmed-hero"><div className="container"><span className="confirm-mark">✓</span><span className="eyebrow">Order confirmed</span><h1>{order.code}</h1><p>It leaves the mill tomorrow. We reserved <strong>{order.reserved_kg} kg</strong> from lot {order.items[0]?.lot_code || 'current'}.</p><div className="message-pills"><span>Email confirmation queued</span><span>WhatsApp updates enabled by consent</span></div></div></header><div className="container confirmation-grid"><div><section className="certificate" id="certificate"><div className="certificate-head"><span>Certificate of origin</span><strong>{certificate?.lot || order.items[0]?.lot_code || 'Pending'}</strong></div>{certificate ? <><div className="certificate-seal">VAJ<br /><small>Verified lot</small></div><dl><div><dt>Pressed</dt><dd>{certificate.pressed_on}</dd></div><div><dt>Mill</dt><dd>{certificate.mill}</dd></div><div><dt>Farms</dt><dd>{certificate.farms}</dd></div><div><dt>Sulphur</dt><dd>{certificate.sulphur}</dd></div><div><dt>Moisture</dt><dd>{certificate.moisture_pct}%</dd></div><div><dt>Lab</dt><dd>{certificate.lab}</dd></div></dl><p>FSSAI {certificate.fssai_licence} · Best before {certificate.best_before}</p></> : <div className="state-panel"><p>The cleared certificate will appear here as soon as this lot is attached.</p></div>}</section><div className="download-row"><button className="btn ghost" onClick={() => window.print()}>Print / save invoice</button><a className="btn ghost" href="#certificate">View lab proof</a></div></div><aside className="order-card confirmed-summary"><h2>In your order</h2>{order.items.map((item) => <div key={item.id}><span>{item.product_name} × {item.quantity}<small>{item.pack_size_grams}g · {item.lot_code}</small></span><strong>₹{item.line_total}</strong></div>)}<div><span>Discount</span><span>−₹{order.discount}</span></div><div><span>Shipping</span><span>₹{order.shipping}</span></div><div><span>GST</span><span>₹{order.tax ?? '0.00'}</span></div><div className="grand"><span>Total paid</span><span>₹{order.total}</span></div><Link className="btn" to={`/order/${order.id}/tracking`}>Track the parcel</Link></aside></div><section className="container while-wait"><span className="eyebrow">While you wait</span><h2>Meet the people behind this lot.</h2><div><a href="/#mill">The nine-hour boil <span>3 min read →</span></a><a href="/#journal">Three ways to use bellam <span>Recipe →</span></a><Link to="/shop">Send a harvest box <span>Shop →</span></Link></div></section></section>
+}
+
+function UnpaidOrder({ order, onPaid }: { order: Order; onPaid: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function pay() {
+    setBusy(true)
+    setError('')
+    try {
+      await payForOrder(order)
+      onPaid()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The payment could not start.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="container form-narrow page-top state-panel">
+      <span className="eyebrow">Payment not finished</span>
+      <h1>{order.code}</h1>
+      <p>Your packs are held for you. The mill starts packing once the payment arrives.</p>
+      {error && <div className="error" role="alert">{error}</div>}
+      <button className="btn" type="button" disabled={busy} onClick={() => void pay()}>
+        {busy ? 'Waiting for the payment…' : `Pay now · ₹${order.total}`}
+      </button>
+    </section>
+  )
+}
+
+function CancelledOrder({ code }: { code: string }) {
+  return (
+    <section className="container form-narrow page-top state-panel">
+      <span className="eyebrow">Order cancelled</span>
+      <h1>{code}</h1>
+      <p>This order will not be packed. If money left your account for it, the mill will refund it.</p>
+      <Link className="btn" to="/shop">Shop this harvest</Link>
+    </section>
+  )
 }

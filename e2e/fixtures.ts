@@ -1,4 +1,4 @@
-import type { Certificate, Customer, CurrentLot, Offer, Order, Payment, Product } from '../src/api/client'
+import type { Certificate, Customer, CurrentLot, Offer, Order, Payment, PaymentProof, Product } from '../src/api/client'
 
 // Fake backend data. Every shape follows contract/openapi.yaml in the hub
 // (field names, types, decimal strings for money), including fields the
@@ -114,6 +114,7 @@ export const placedOrder: OrderRead = {
   tax: '16.20',
   total: '389.20',
   coupon_code: 'HARVEST10',
+  payment_due_at: null,
   reserved_kg: '1.00',
   created_at: '2026-12-01T09:30:00+05:30',
   items: [
@@ -128,12 +129,22 @@ export const placedOrder: OrderRead = {
 
 export const pendingPayment: PaymentRead = {
   id: 9001, order: placedOrder.id, provider: 'RAZORPAY', status: 'PENDING',
-  handling_fee: '0.00', amount: placedOrder.total, provider_ref: 'e2e-ref-1',
+  handling_fee: '0.00', amount: placedOrder.total, provider_ref: '',
   created_at: '2026-12-01T09:30:01+05:30', paid_at: null,
+  checkout: {
+    key_id: 'e2e-key-id-not-real', razorpay_order_id: 'order_e2e', amount_paise: 38920, currency: 'INR',
+  },
+}
+
+// What Razorpay's window hands back after a payment.
+export const proof: PaymentProof = { razorpay_payment_id: 'pay_e2e', razorpay_signature: 'e2e-signature' }
+
+export const unpaidOrder: OrderRead = {
+  ...placedOrder, status_display: 'Awaiting payment', payment_due_at: '2026-12-01T10:15:00+05:30',
 }
 
 export const paidPayment: PaymentRead = {
-  ...pendingPayment, status: 'PAID', paid_at: '2026-12-01T09:30:05+05:30',
+  ...pendingPayment, status: 'PAID', paid_at: '2026-12-01T09:30:05+05:30', provider_ref: 'pay_e2e', checkout: null,
 }
 
 export const certificate: Certificate = {
