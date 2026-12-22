@@ -45,7 +45,7 @@ const RAZORPAY_SCRIPT = `
   window.razorpayWindows = window.razorpayWindows || []
   window.Razorpay = class {
     constructor(options) { this.options = options }
-    on(event, handler) { this.failed = handler }
+    on(event, handler) { if (event === 'payment.failed') this.failed = handler }
     async open() {
       window.razorpayWindows.push(JSON.parse(JSON.stringify(this.options)))
       const ending = await window.razorpayEnding()

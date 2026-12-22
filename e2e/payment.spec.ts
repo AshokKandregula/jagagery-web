@@ -1,5 +1,5 @@
 import { expect, test } from './fakeApi'
-import { pendingPayment, placedOrder, proof, unpaidOrder } from './fixtures'
+import { paidPayment, pendingPayment, placedOrder, proof, unpaidOrder } from './fixtures'
 import { addBlocksToBag, fillAddress, reachReview, signIn, snap } from './journey'
 
 const confirmRoute = `POST /api/payments/${pendingPayment.id}/confirm/`
@@ -37,9 +37,13 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
       await expect(page.getByText('Order confirmed')).toHaveCount(0)
       await snap(page, testInfo, 'order-unpaid')
 
-      api.set(orderRoute, () => ({ status: 200, body: placedOrder }))
+      api.set(confirmRoute, () => {
+        api.set(orderRoute, () => ({ status: 200, body: placedOrder }))
+        return { status: 200, body: paidPayment }
+      })
       await page.getByRole('button', { name: 'Pay now · ₹389.20' }).click()
       await expect(page.getByText('Order confirmed')).toBeVisible()
+      expect(api.calls(confirmRoute)).toEqual([proof])
     })
   })
 }

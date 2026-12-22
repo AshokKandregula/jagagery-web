@@ -54,6 +54,11 @@ describe('payForOrder', () => {
     await expect(payForOrder(order)).rejects.toThrow('Your bank has not confirmed this payment yet.')
   })
 
+  it('says so in plain words when the shop cannot be reached', async () => {
+    vi.mocked(startPayment).mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(payForOrder(order)).rejects.toThrow('We could not reach the shop.')
+  })
+
   it('passes on what the server says when it refuses the proof', async () => {
     vi.mocked(confirmPayment).mockRejectedValue(new Error('This payment could not be verified.'))
     await expect(payForOrder(order)).rejects.toThrow('This payment could not be verified.')
@@ -64,7 +69,7 @@ describe('payForOrder', () => {
     await expect(payForOrder(order)).rejects.toThrow(
       'The payment was not finished. You can pay again for the same order.',
     )
-    vi.mocked(openCheckout).mockResolvedValue({ kind: 'closed', reason: 'Declined by the bank.' })
+    vi.mocked(openCheckout).mockResolvedValue({ kind: 'closed', reason: 'Declined by the bank' })
     await expect(payForOrder(order)).rejects.toThrow(
       'Declined by the bank. You can pay again for the same order.',
     )

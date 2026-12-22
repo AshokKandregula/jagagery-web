@@ -277,6 +277,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .field-grid input, .coupon-field input { padding: 13px; border: 1px solid var(--line); background: var(--cream-card); }
 .payment-list { display: grid; gap: 10px; margin-bottom: 24px; }
 .payment-list label { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); background: var(--cream-card); padding: 16px; cursor: pointer; }
+.payment-list label:has(input:disabled) { color: var(--ink-soft); cursor: not-allowed; }
 .payment-list label.selected { outline: 2px solid var(--jaggery); }
 .payment-list span { display: flex; flex-direction: column; }
 .payment-list small { color: var(--ink-soft); margin-top: 3px; }

@@ -9,7 +9,8 @@ const opened = vi.fn()
 
 class FakeRazorpay {
   constructor(given: RazorpayOptions) { options = given }
-  on(_event: 'payment.failed', handler: (response: { error: { description?: string } }) => void) {
+  on(event: string, handler: (response: { error: { description?: string } }) => void) {
+    if (event !== 'payment.failed') throw new Error(`Razorpay has no event ${event}`)
     failWith = (description) => handler({ error: { description } })
   }
   open() { opened() }

@@ -85,6 +85,7 @@ src/
   api/client.ts                         typed API client (mirrors the contract)
   cart/CartContext.tsx                  cart state
   cart/cartMath.ts                      pure cart maths            ← protected
+  payments/                             Razorpay's window and the one way to pay for an order
   components/                           shared components
   pages/                                one file per screen (+ `*Revamp.tsx` variants)
   pages/Checkout*.tsx · Confirmation*   checkout flow              ← protected

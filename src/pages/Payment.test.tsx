@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createOrder, fetchOrder, fetchPaymentOptions, type Order } from '../api/client'
+import { createOrder, fetchOrder, fetchPaymentOptions, OrderNotPayableError, type Order } from '../api/client'
 import { CartProvider } from '../cart/CartContext'
 import { payForOrder } from '../payments/payForOrder'
 import { CheckoutRevamp } from './CheckoutRevamp'
@@ -71,7 +71,17 @@ describe('checkout', () => {
     await user.click(screen.getByRole('button', { name: 'Review order' }))
     await user.click(screen.getByRole('button', { name: /Pay securely/ }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The payment was not finished.')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('The payment was not finished.')
+    expect(alert).toHaveFocus()
+    expect(screen.getByRole('link', { name: 'Open order VAJ-0007' })).toHaveAttribute('href', '/order/7')
+
+    // The order is placed: changing the address or the method here would not reach it.
+    await user.click(screen.getByRole('button', { name: '← Change payment' }))
+    expect(screen.getByText(/Order VAJ-0007 is already placed/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '← Change address' })).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Review order' }))
     expect(JSON.parse(localStorage.getItem('jaggery_cart') ?? '[]')).toHaveLength(1)
 
     await user.click(screen.getByRole('button', { name: 'Pay securely · ₹427' }))
@@ -80,6 +90,49 @@ describe('checkout', () => {
     expect(payForOrder).toHaveBeenCalledTimes(2)
     expect(payForOrder).toHaveBeenLastCalledWith(unpaid)
     expect(JSON.parse(localStorage.getItem('jaggery_cart') ?? '[]')).toHaveLength(0)
+  })
+
+  it('lets the customer place the order again when the server will never take its payment', async () => {
+    const user = userEvent.setup()
+    vi.mocked(payForOrder).mockRejectedValueOnce(new OrderNotPayableError('Please place it again.'))
+    await reachPaymentStep(user)
+    await user.click(screen.getByRole('button', { name: 'Review order' }))
+    await user.click(screen.getByRole('button', { name: /Pay securely/ }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please place it again.')
+    await user.click(screen.getByRole('radio', { name: /Cash on delivery/ }))
+    await user.click(screen.getByRole('button', { name: 'Review order' }))
+    await user.click(screen.getByRole('button', { name: /Place COD order/ }))
+    await screen.findByRole('heading', { name: 'VAJ-0007' })
+    expect(createOrder).toHaveBeenCalledTimes(2)
+    expect(createOrder).toHaveBeenLastCalledWith(expect.objectContaining({ payment_method: 'COD' }))
+  })
+
+  it('cannot be paid twice at once', async () => {
+    const user = userEvent.setup()
+    vi.mocked(payForOrder).mockReturnValue(new Promise(() => {}))
+    await reachPaymentStep(user)
+    await user.click(screen.getByRole('button', { name: 'Review order' }))
+    await user.click(screen.getByRole('button', { name: /Pay securely/ }))
+    expect(await screen.findByRole('button', { name: 'Waiting for the payment…' })).toBeDisabled()
+  })
+
+  it('keeps offering online payment when the options cannot be read', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchPaymentOptions).mockRejectedValue(new Error('down'))
+    await reachPaymentStep(user)
+    expect(screen.getByRole('radio', { name: /^UPI/ })).toBeEnabled()
+  })
+
+  it('goes back to the choice of payment when it learns late that only cash works', async () => {
+    const user = userEvent.setup()
+    let answer: (options: { is_online_available: boolean }) => void = () => {}
+    vi.mocked(fetchPaymentOptions).mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    await reachPaymentStep(user)
+    await user.click(screen.getByRole('button', { name: 'Review order' }))
+    answer({ is_online_available: false })
+    expect(await screen.findByText(/Online payment is not available right now/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Place COD order/ })).not.toBeInTheDocument()
   })
 
   it('offers only cash on delivery, and says why, when online payment is not available', async () => {
@@ -123,6 +176,15 @@ describe('the order page', () => {
     await user.click(await screen.findByRole('button', { name: /Pay now/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Declined by the bank.')
     expect(screen.getByRole('button', { name: /Pay now/ })).toBeEnabled()
+  })
+
+  it('turns into the cancelled page when the order ran out of time meanwhile', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchOrder).mockResolvedValueOnce(unpaid).mockResolvedValue({ ...placed, status: 'CANCELLED' })
+    vi.mocked(payForOrder).mockRejectedValue(new OrderNotPayableError('Please place it again.'))
+    host('/order/7')
+    await user.click(await screen.findByRole('button', { name: /Pay now/ }))
+    expect(await screen.findByText('Order cancelled')).toBeInTheDocument()
   })
 
   it('says a cancelled order is cancelled', async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearToken, confirmPayment, createOrder, fetchOffers, fetchPaymentOptions, requestOtp, setToken, verifyOtp } from './client'
+import { clearToken, confirmPayment, createOrder, fetchOffers, fetchPaymentOptions, OrderNotPayableError, requestOtp, setToken, startPayment, verifyOtp } from './client'
 
 function jsonResponse(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
@@ -96,5 +96,15 @@ describe('offers client', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/payments/options/')
     fetchMock.mockResolvedValue(jsonResponse(500, {}))
     await expect(fetchPaymentOptions()).rejects.toThrow('Payment options')
+  })
+
+  it('startPayment tells an order that must be placed again from one that can be retried', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse(400, { detail: 'Please place it again.' }))
+    await expect(startPayment(7)).rejects.toBeInstanceOf(OrderNotPayableError)
+    fetchMock.mockResolvedValue(jsonResponse(503, { detail: 'Try again in a minute.' }))
+    const retry = await startPayment(7).catch((err: unknown) => err)
+    expect(retry).not.toBeInstanceOf(OrderNotPayableError)
+    expect(retry).toEqual(new Error('Try again in a minute.'))
   })
 })

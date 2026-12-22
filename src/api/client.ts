@@ -215,8 +215,12 @@ export async function fetchPaymentOptions(): Promise<PaymentOptions> {
   return res.json()
 }
 
+/** The server will never take a payment for this order: it has to be placed again. */
+export class OrderNotPayableError extends Error {}
+
 export async function startPayment(order: number): Promise<Payment> {
   const res = await fetch('/api/payments/', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ order }) })
+  if (res.status === 400) throw new OrderNotPayableError(await detailOf(res, 'This order cannot be paid. Please place it again.'))
   if (!res.ok) throw new Error(await detailOf(res, 'Order saved, but payment could not start.'))
   return res.json()
 }
