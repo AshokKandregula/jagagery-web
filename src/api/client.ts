@@ -103,16 +103,13 @@ function authHeaders(): Record<string, string> {
   return t ? { Authorization: `Token ${t}` } : {}
 }
 
-// DRF puts readable text under `detail` or inside lists. Any other bare string
-// may be a machine code, and multi-line or markup text is a trace or an error page.
+// Only `detail` and list strings are customer text; other bare strings may be machine codes.
 function serverMessages(body: unknown): string[] {
   if (Array.isArray(body)) {
     return body.flatMap((entry: unknown) => (typeof entry === 'string' ? readableText(entry) : serverMessages(entry)))
   }
   if (typeof body !== 'object' || body === null) return []
-  if ('detail' in body) {
-    return typeof body.detail === 'string' ? readableText(body.detail) : serverMessages(body.detail)
-  }
+  if ('detail' in body) return serverMessages([body.detail])
   return Object.values(body).flatMap(serverMessages)
 }
 

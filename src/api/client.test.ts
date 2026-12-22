@@ -96,6 +96,8 @@ describe('server error messages', () => {
     ['a bare list with one message', [stock], stock],
     ['a bare list with two messages', [stock, 'Try a smaller pack.'], `${stock} Try a smaller pack.`],
     ['messages without a full stop', ['Out of stock', 'Try a smaller pack'], 'Out of stock. Try a smaller pack.'],
+    ['one message without a full stop', ['Out of stock'], 'Out of stock'],
+    ['messages ending in ! and ?', ['Sold out!', 'Try a smaller pack?'], 'Sold out! Try a smaller pack?'],
     ['a field error', { coupon: ['Unknown coupon code.'] }, 'Unknown coupon code.'],
     ['errors on two fields', { coupon: ['Unknown coupon code.'], payment_method: ['"CARD" is not a valid choice.'] },
       'Unknown coupon code. "CARD" is not a valid choice.'],
