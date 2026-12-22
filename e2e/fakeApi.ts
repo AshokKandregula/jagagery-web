@@ -41,19 +41,17 @@ function defaultRoutes(): Map<string, Handler> {
 }
 
 // Stands in for https://checkout.razorpay.com/v1/checkout.js. No browser test reaches Razorpay.
-const razorpayScript = (ending: RazorpayEnding) => `
+const RAZORPAY_SCRIPT = `
   window.razorpayWindows = window.razorpayWindows || []
-  window.razorpayEnding = ${JSON.stringify(ending)}
   window.Razorpay = class {
     constructor(options) { this.options = options }
     on(event, handler) { this.failed = handler }
-    open() {
+    async open() {
       window.razorpayWindows.push(JSON.parse(JSON.stringify(this.options)))
-      setTimeout(() => {
-        if (window.razorpayEnding === 'paid') return this.options.handler(${JSON.stringify(data.proof)})
-        if (window.razorpayEnding === 'failed') this.failed({ error: { description: 'Declined by the test bank.' } })
-        this.options.modal.ondismiss()
-      })
+      const ending = await window.razorpayEnding()
+      if (ending === 'paid') return this.options.handler(${JSON.stringify(data.proof)})
+      if (ending === 'failed') this.failed({ error: { description: 'Declined by the test bank.' } })
+      this.options.modal.ondismiss()
     }
   }`
 
@@ -68,8 +66,9 @@ export const test = base.extend<{ api: FakeApi }>({
     const unknown: string[] = []
     let ending: RazorpayEnding = 'paid'
 
+    await page.exposeFunction('razorpayEnding', () => ending)
     await page.route('https://checkout.razorpay.com/**', (route) => (
-      route.fulfill({ contentType: 'text/javascript', body: razorpayScript(ending) })
+      route.fulfill({ contentType: 'text/javascript', body: RAZORPAY_SCRIPT })
     ))
 
     await page.route('**/api/**', async (route) => {
@@ -92,10 +91,7 @@ export const test = base.extend<{ api: FakeApi }>({
     await use({
       set: (key, handler) => { routes.set(key, handler) },
       calls: (key) => received.get(key) ?? [],
-      razorpay: (next) => {
-        ending = next
-        void page.evaluate((value) => { Object.assign(window, { razorpayEnding: value }) }, next)
-      },
+      razorpay: (next) => { ending = next },
       windows: () => page.evaluate(() => (window as Window & { razorpayWindows?: unknown[] }).razorpayWindows ?? []),
     })
 
