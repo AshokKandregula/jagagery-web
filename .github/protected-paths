@@ -8,3 +8,4 @@ src/pages/CheckoutRevamp.tsx
 src/pages/Confirmation*.tsx
 src/cart/cartMath.ts
 .github/*
+# Rehearsal: this line exists only on a throwaway draft PR.
