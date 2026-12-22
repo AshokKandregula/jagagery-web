@@ -1,0 +1,39 @@
+name: E2E
+
+# Browser tests (Playwright) against a fake backend, plus pixel checks of the
+# key screens against reference images made on Linux. Kept apart from ci.yml
+# because the founder's local CI (jagagery-ci) runs ci.yml only and cannot run
+# the steps below. Branch protection should require the `e2e` check too.
+#
+# The runner image is pinned because a new image can change fonts and so every
+# reference image. Bootstrap or refresh of references: a run with a missing
+# image fails, but Playwright writes the Linux image into e2e/__screenshots__/,
+# which the artifact below includes. Review those images, commit them, re-run.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      # Screenshots, failure videos, traces, the HTML report and any reference
+      # image written for a missing baseline, kept for review.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-results
+          path: |
+            test-results/
+            playwright-report/
+            e2e/__screenshots__/
+          retention-days: 14
