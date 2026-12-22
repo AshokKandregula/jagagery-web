@@ -39,7 +39,7 @@ export function CheckoutRevamp() {
   const addressReady = Object.values(address).every(Boolean) && /^\d{6}$/.test(address.pincode)
   const alert = error && <div className="error" role="alert" tabIndex={-1} ref={alertBox}>
     <strong>We kept your order details.</strong> {error}{' '}
-    {pendingOrder && <Link to={`/order/${pendingOrder.id}`}>Open order {pendingOrder.code}</Link>}
+    {pendingOrder && <Link className="text-link" to={`/order/${pendingOrder.id}`}>Open order {pendingOrder.code}</Link>}
   </div>
   async function finish(event: FormEvent) { event.preventDefault(); setBusy(true); setError(''); try { const order = pendingOrder || await createOrder({ items: items.map((item) => ({ variant: item.variantId, quantity: item.quantity })), address, coupon: coupon || undefined, payment_method: payment }); setPendingOrder(order); await payForOrder(order); clear(); navigate(`/order/${order.id}`) } catch (reason) { if (reason instanceof OrderNotPayableError) { setPendingOrder(null); setStep(2) } setError(reason instanceof Error ? reason.message : 'Checkout could not finish. Your bag is unchanged.') } finally { setBusy(false) } }
   return <section className="container checkout-page page-top"><div className="checkout-top"><div><span className="eyebrow">Secure by Razorpay</span><h1>Checkout</h1></div><ol className="checkout-steps"><li className={step >= 1 ? 'active' : ''}><span>1</span>Address</li><li className={step >= 2 ? 'active' : ''}><span>2</span>Payment</li><li className={step >= 3 ? 'active' : ''}><span>3</span>Review</li></ol></div><form onSubmit={finish} className="checkout-layout"><div className="checkout-main">

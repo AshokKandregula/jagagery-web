@@ -194,10 +194,17 @@ describe('the order page', () => {
     expect(await screen.findByText('Order cancelled')).toBeInTheDocument()
   })
 
+  it('empties the bag of an order it finds paid without paying it here', async () => {
+    host('/order/7')
+    await screen.findByText('Order confirmed')
+    expect(JSON.parse(localStorage.getItem('jaggery_cart') ?? '[]')).toHaveLength(0)
+  })
+
   it('says a cancelled order is cancelled', async () => {
     vi.mocked(fetchOrder).mockResolvedValue({ ...placed, status: 'CANCELLED' })
     host('/order/7')
     expect(await screen.findByText('Order cancelled')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('jaggery_cart') ?? '[]')).toHaveLength(1)
     expect(screen.queryByText('Order confirmed')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Pay now/ })).not.toBeInTheDocument()
   })

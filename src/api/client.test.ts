@@ -103,9 +103,11 @@ describe('offers client', () => {
     const address = { name: 'A', phone: '1', line: 'l', city: 'c', pincode: '531001', state: 's' }
     const proof = { razorpay_payment_id: 'pay_1', razorpay_signature: 'abc' }
     for (const request of [
-      () => createOrder({ items: [], address }), () => fetchOrder(7),
+      () => fetchOrder(7),
       () => startPayment(7), () => confirmPayment(9, proof),
     ]) await expect(request()).rejects.toThrow('We could not reach the shop.')
+    // Trying this one again could place a second order.
+    await expect(createOrder({ items: [], address })).rejects.toThrow('your order may already be placed')
   })
 
   it('startPayment tells an order that must be placed again from one that can be retried', async () => {

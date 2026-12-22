@@ -107,14 +107,14 @@ function authHeaders(): Record<string, string> {
 export class ConnectionError extends Error {}
 
 /** fetch throws a TypeError such as "Failed to fetch"; the customer gets words instead. */
-async function reach(url: string, init: RequestInit): Promise<Response> {
+async function reach(
+  url: string, init: RequestInit,
+  words = 'We could not reach the shop. Check your connection and try again.',
+): Promise<Response> {
   try {
     return await fetch(url, init)
   } catch (err) {
-    if (err instanceof TypeError) {
-      throw new ConnectionError('We could not reach the shop. Check your connection and try again.')
-    }
-    throw err
+    throw err instanceof TypeError ? new ConnectionError(words) : err
   }
 }
 
@@ -187,7 +187,7 @@ export async function createOrder(payload: CheckoutInput): Promise<Order> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(payload),
-  })
+  }, 'We did not hear back, so your order may already be placed. Ask the mill before ordering again.')
   if (res.status === 401) throw new Error('Please sign in to place your order.')
   if (!res.ok) throw new Error(await detailOf(res, 'Checkout failed.'))
   return res.json()
