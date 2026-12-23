@@ -232,7 +232,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .nutrition-chips div, .trace-grid div { background: var(--cream-card); border: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; }
 .nutrition-chips strong { font: 600 28px var(--serif); }
 .nutrition-chips span, .trace-grid small { color: var(--ink-soft); margin-top: 5px; }
-.trace-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.trace-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 .trace-grid div > span { color: var(--amber); font: 22px var(--serif); }
 .bag-title h1 { font-size: 52px; }
 .bag-title p { color: var(--ink-soft); }
