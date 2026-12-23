@@ -1,5 +1,5 @@
 import { expect, test } from './fakeApi'
-import { outOfStockError, pendingPayment, placedOrder, products } from './fixtures'
+import { outOfStockError, pendingPayment, placedOrder, products, proof } from './fixtures'
 import { fillAddress, reachReview, shellReady, signIn, snap, summaryCard, summaryRow } from './journey'
 
 test.describe('customer checkout journey', () => {
@@ -85,7 +85,7 @@ test.describe('customer checkout journey', () => {
       payment_method: 'UPI',
     }])
     expect(api.calls('POST /api/payments/')).toEqual([{ order: placedOrder.id }])
-    expect(api.calls(`POST /api/payments/${pendingPayment.id}/confirm/`)).toHaveLength(1)
+    expect(api.calls(`POST /api/payments/${pendingPayment.id}/confirm/`)).toEqual([proof])
   })
 
   test('an order the server rejects for stock keeps the customer on checkout with the bag intact', async ({ page, api }, testInfo) => {

@@ -103,6 +103,21 @@ function authHeaders(): Record<string, string> {
   return t ? { Authorization: `Token ${t}` } : {}
 }
 
+/** The shop could not be reached: whether the request arrived is unknown. */
+export class ConnectionError extends Error {}
+
+/** fetch throws a TypeError such as "Failed to fetch"; the customer gets words instead. */
+async function reach(
+  url: string, init: RequestInit,
+  words = 'We could not reach the shop. Check your connection and try again.',
+): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch (err) {
+    throw err instanceof TypeError ? new ConnectionError(words) : err
+  }
+}
+
 async function detailOf(res: Response, fallback: string): Promise<string> {
   try {
     const data = await res.json()
@@ -156,6 +171,8 @@ export interface Order {
   ship_name: string; ship_city: string; ship_state: string
   subtotal: string; discount: string; shipping: string; tax?: string; total: string; coupon_code: string
   reserved_kg: string; items: OrderItemRead[]; created_at: string
+  // Set while an online order is unpaid; null once paid. Optional: an older backend omits it.
+  payment_due_at?: string | null
 }
 
 export interface CheckoutInput {
@@ -166,32 +183,69 @@ export interface CheckoutInput {
 }
 
 export async function createOrder(payload: CheckoutInput): Promise<Order> {
-  const res = await fetch('/api/orders/', {
+  const res = await reach('/api/orders/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(payload),
-  })
+  }, 'We did not hear back, so your order may already be placed. Ask the mill before ordering again.')
   if (res.status === 401) throw new Error('Please sign in to place your order.')
   if (!res.ok) throw new Error(await detailOf(res, 'Checkout failed.'))
   return res.json()
 }
 
 export async function fetchOrder(id: number): Promise<Order> {
-  const res = await fetch(`/api/orders/${id}/`, { headers: authHeaders() })
+  const res = await reach(`/api/orders/${id}/`, { headers: authHeaders() })
   if (!res.ok) throw new Error(await detailOf(res, `Could not load order ${id}.`))
   return res.json()
 }
 
-export interface Payment { id: number; order: number; provider: string; status: string; amount: string }
+// --- Payments ----------------------------------------------------------------
+// contract: RazorpayCheckout
+export interface RazorpayCheckout {
+  key_id: string
+  razorpay_order_id: string
+  amount_paise: number
+  currency: string
+}
+
+// contract: Payment
+export interface Payment {
+  id: number; order: number; provider: string; status: string; amount: string
+  // Set while the order can be paid online now, otherwise null.
+  checkout: RazorpayCheckout | null
+}
+
+// contract: PaymentConfirm
+export interface PaymentProof {
+  razorpay_payment_id: string
+  razorpay_signature: string
+}
+
+// contract: PaymentOptions
+export interface PaymentOptions { is_online_available: boolean }
+
+export async function fetchPaymentOptions(): Promise<PaymentOptions> {
+  const res = await fetch('/api/payments/options/')
+  if (!res.ok) throw new Error(`Payment options request failed: ${res.status}`)
+  return res.json()
+}
+
+/** The server will never take a payment for this order: it has to be placed again. */
+export class OrderNotPayableError extends Error {}
 
 export async function startPayment(order: number): Promise<Payment> {
-  const res = await fetch('/api/payments/', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ order }) })
+  const res = await reach('/api/payments/', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ order }) })
+  if (res.status === 400) throw new OrderNotPayableError(await detailOf(res, 'This order cannot be paid. Please place it again.'))
   if (!res.ok) throw new Error(await detailOf(res, 'Order saved, but payment could not start.'))
   return res.json()
 }
 
-export async function confirmPayment(payment: number): Promise<Payment> {
-  const res = await fetch(`/api/payments/${payment}/confirm/`, { method: 'POST', headers: authHeaders() })
+export async function confirmPayment(payment: number, proof: PaymentProof): Promise<Payment> {
+  const res = await reach(`/api/payments/${payment}/confirm/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(proof),
+  })
   if (!res.ok) throw new Error(await detailOf(res, 'Payment confirmation is still pending.'))
   return res.json()
 }

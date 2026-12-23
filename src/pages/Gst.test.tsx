@@ -55,6 +55,7 @@ vi.mock('../api/client', async () => {
   return {
     ...actual,
     fetchOffers: vi.fn(async () => []),
+    fetchPaymentOptions: vi.fn(async () => ({ is_online_available: true })),
     fetchProduct: vi.fn(async () => product),
     fetchProducts: vi.fn(async () => [product]),
     fetchOrder: vi.fn(async () => order),

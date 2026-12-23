@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearToken, createOrder, fetchOffers, requestOtp, setToken, verifyOtp } from './client'
+import { clearToken, confirmPayment, createOrder, fetchOffers, fetchOrder, fetchPaymentOptions, OrderNotPayableError, requestOtp, setToken, startPayment, verifyOtp } from './client'
 
 function jsonResponse(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
@@ -76,5 +76,47 @@ describe('offers client', () => {
   it('fetchOffers rejects when the request fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(500, {}))
     await expect(fetchOffers()).rejects.toThrow('Offers request failed: 500')
+  })
+
+  it('confirmPayment sends Razorpay\'s proof with the auth token', async () => {
+    setToken('tok-123')
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(200, { status: 'PAID' }))
+    const proof = { razorpay_payment_id: 'pay_1', razorpay_signature: 'abc' }
+    await confirmPayment(9, proof)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/payments/9/confirm/')
+    expect(JSON.parse(init?.body as string)).toEqual(proof)
+    expect(init?.headers).toMatchObject({ Authorization: 'Token tok-123' })
+  })
+
+  it('fetchPaymentOptions reads whether online payment works, and fails on a server error', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse(200, { is_online_available: false }))
+    expect(await fetchPaymentOptions()).toEqual({ is_online_available: false })
+    expect(fetchMock).toHaveBeenCalledWith('/api/payments/options/')
+    fetchMock.mockResolvedValue(jsonResponse(500, {}))
+    await expect(fetchPaymentOptions()).rejects.toThrow('Payment options')
+  })
+
+  it('a lost connection is told in words on every step of ordering and paying', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    const address = { name: 'A', phone: '1', line: 'l', city: 'c', pincode: '531001', state: 's' }
+    const proof = { razorpay_payment_id: 'pay_1', razorpay_signature: 'abc' }
+    for (const request of [
+      () => fetchOrder(7),
+      () => startPayment(7), () => confirmPayment(9, proof),
+    ]) await expect(request()).rejects.toThrow('We could not reach the shop.')
+    // Trying this one again could place a second order.
+    await expect(createOrder({ items: [], address })).rejects.toThrow('your order may already be placed')
+  })
+
+  it('startPayment tells an order that must be placed again from one that can be retried', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse(400, { detail: 'Please place it again.' }))
+    await expect(startPayment(7)).rejects.toBeInstanceOf(OrderNotPayableError)
+    fetchMock.mockResolvedValue(jsonResponse(503, { detail: 'Try again in a minute.' }))
+    const retry = await startPayment(7).catch((err: unknown) => err)
+    expect(retry).not.toBeInstanceOf(OrderNotPayableError)
+    expect(retry).toEqual(new Error('Try again in a minute.'))
   })
 })
