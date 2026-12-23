@@ -82,7 +82,6 @@ export function ProductDetailRevamp() {
         <span className="eyebrow">Single-origin · Anakapalli</span>
         <h1>{product.name}</h1>
         <p className="subtitle">{product.subtitle}</p>
-        <div className="rating large">★ {product.rating} <a href="#reviews">{product.review_count} verified reviews</a></div>
         {variant && <>
           <div className="detail-price"><strong>₹{Number(variant.price).toFixed(0)}</strong><del>₹{Number(variant.mrp).toFixed(0)}</del>{saving > 0 && <span>Save {saving}%</span>}</div>
           <p className="per-kg">₹{Math.round(Number(variant.price) / variant.pack_size_grams * 1000)} / kg{gstCaption}</p>
@@ -128,6 +127,5 @@ export function ProductDetailRevamp() {
         <div><span>05</span><strong>Current allocation</strong><small>{lot.code}</small></div>
       </div> : <div className="tab-panel state-panel"><h2>No sellable lot for this pack.</h2><p>Lot provenance will appear after current stock is allocated.</p></div>)}
     </div>
-    <section id="reviews" className="review-strip"><span className="eyebrow">What kitchens say</span><h2>“Clean sweetness, and I can finally see where it came from.”</h2><p>Verified buyer · Bengaluru</p></section>
   </section>
 }

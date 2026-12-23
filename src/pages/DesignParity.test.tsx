@@ -45,11 +45,11 @@ function renderPage(node: React.ReactNode) {
 describe('customer design parity', () => {
   beforeEach(() => localStorage.clear())
 
-  it('renders the provenance process, proof table, current lot and founder note on home', async () => {
+  it('renders the provenance process, the current lot with its lab record and founder note on home', async () => {
     renderPage(<HomeRevamp />)
     expect(await screen.findByText('From cane to block')).toBeInTheDocument()
     expect(screen.getAllByText('AJ-114').length).toBeGreaterThan(0)
-    expect(screen.getByText('11.4 mg')).toBeInTheDocument()
+    expect(screen.getByText('Envirocare Labs')).toBeInTheDocument()
     expect(screen.getByText(/nothing gets blended/i)).toBeInTheDocument()
   })
 
