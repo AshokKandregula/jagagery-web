@@ -15,7 +15,7 @@ Read when the site is built, and public: everything in a `VITE_*` setting ships 
 
 | Setting | What it does |
 |---|---|
-| `VITE_FSSAI_LICENCE` | The shop's 14-digit FSSAI licence number, shown in the top bar and the footer. Not set: no page mentions a licence. |
+| `VITE_FSSAI_LICENCE` | The shop's 14-digit FSSAI licence number, shown in the top bar and the footer. Not set: it is left out. |
 
 Set it in the environment of the build, for example in PowerShell:
 ```powershell

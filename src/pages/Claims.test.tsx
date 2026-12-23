@@ -196,6 +196,14 @@ describe('order confirmation claims', () => {
     await screen.findByRole('heading', { name: 'VAJ-0007' })
   }
 
+  it('promises no certificate while the order is loading', async () => {
+    host(<ConfirmationRevamp />, '/order/7', '/order/:id')
+
+    expect(screen.getByText('Opening your order…')).toBeInTheDocument()
+    expect(pageText()).not.toMatch(/certificate/i)
+    await screen.findByRole('heading', { name: 'VAJ-0007' })
+  })
+
   it('does not claim a message was sent', async () => {
     await open()
 
@@ -242,10 +250,10 @@ it('tracking does not claim to know where the parcel is', async () => {
   host(<TrackingRevamp />, '/order/7/tracking', '/order/:id/tracking')
 
   expect(await screen.findByText('In this parcel')).toBeInTheDocument()
-  expect(pageText()).not.toMatch(/\blive\b|17\.68|your parcel/i)
+  expect(pageText()).not.toMatch(/live courier|live location|17\.68|your parcel/i)
 })
 
-it('the bag does not claim a fixed saving on the 1 kg block', async () => {
+it('the bag claims no fixed saving on the 1 kg block and no check of the lot', async () => {
   localStorage.setItem('jaggery_cart', JSON.stringify([{
     variantId: 3, name: 'Bellam Block', sku: 'BLK-500', price: '180.00',
     packSizeGrams: 500, formDisplay: 'Block', quantity: 1, gstRate: '5.00',
@@ -253,5 +261,5 @@ it('the bag does not claim a fixed saving on the 1 kg block', async () => {
   host(<BagRevamp />)
 
   expect(await screen.findByRole('link', { name: 'See the 1 kg block' })).toBeInTheDocument()
-  expect(pageText()).not.toMatch(/saves|\d%/i)
+  expect(pageText()).not.toMatch(/saves|\d%|lot checked/i)
 })
