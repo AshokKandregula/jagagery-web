@@ -191,6 +191,7 @@ describe("a lot's lab facts show only when it has a report", () => {
 
     const steps = within(screen.getByLabelText('Proof for lot AJ-114'))
     expect(steps.queryAllByText('Lab report')).toHaveLength(hasReport ? 1 : 0)
+    expect(steps.queryAllByText('Test Lab · sulphur Not detected')).toHaveLength(hasReport ? 1 : 0)
     // The numbers run on without a gap.
     expect(steps.getAllByText(/^\d\d$/).map((number) => number.textContent))
       .toEqual(['01', '02', '03', '04', '05'].slice(0, hasReport ? 5 : 4))
