@@ -232,7 +232,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .nutrition-chips div, .trace-grid div { background: var(--cream-card); border: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; }
 .nutrition-chips strong { font: 600 28px var(--serif); }
 .nutrition-chips span, .trace-grid small { color: var(--ink-soft); margin-top: 5px; }
-.trace-grid { grid-template-columns: repeat(5,1fr); }
+.trace-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .trace-grid div > span { color: var(--amber); font: 22px var(--serif); }
 .bag-title h1 { font-size: 52px; }
 .bag-title p { color: var(--ink-soft); }
@@ -312,6 +312,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .certificate dl { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 32px; max-width: calc(100% - 110px); }
 .certificate dt { font-size: 9px; text-transform: uppercase; color: var(--ink-soft); }
 .certificate dd { margin: 4px 0; font-weight: 700; }
+.certificate .state-panel { margin-top: 18px; }
 .certificate > p { border-top: 1px solid var(--line); padding-top: 15px; color: var(--ink-soft); font-size: 11px; }
 .download-row { margin-top: 14px; }
 .while-wait { padding-top: 84px; }

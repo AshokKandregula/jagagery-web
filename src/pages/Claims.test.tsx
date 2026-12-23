@@ -175,6 +175,10 @@ describe("a lot's lab facts show only when it has a report", () => {
     expect(screen.getByText('Reading the open lot…')).toBeInTheDocument()
     expect(await screen.findByText('The open lot could not be read.')).toBeInTheDocument()
     expect(screen.queryByText('No sellable lot is open.')).not.toBeInTheDocument()
+
+    const record = screen.getByText('The open lot could not be read.').parentElement!
+    await userEvent.click(within(record).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Test Lab')).toBeInTheDocument()
   })
 
   it.each([
@@ -185,8 +189,11 @@ describe("a lot's lab facts show only when it has a report", () => {
     host(<ProductDetailRevamp />, '/shop/2', '/shop/:id')
     await userEvent.click(await screen.findByRole('tab', { name: 'Traceability' }))
 
-    expect(screen.getByLabelText('Proof for lot AJ-114')).toBeInTheDocument()
-    expect(screen.queryAllByText('Lab report')).toHaveLength(hasReport ? 1 : 0)
+    const steps = within(screen.getByLabelText('Proof for lot AJ-114'))
+    expect(steps.queryAllByText('Lab report')).toHaveLength(hasReport ? 1 : 0)
+    // The numbers run on without a gap.
+    expect(steps.getAllByText(/^\d\d$/).map((number) => number.textContent))
+      .toEqual(['01', '02', '03', '04', '05'].slice(0, hasReport ? 5 : 4))
   })
 })
 

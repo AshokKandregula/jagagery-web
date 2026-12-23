@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { fetchProduct, type Product } from '../api/client'
+import { fetchProduct, type CurrentLot, type Product } from '../api/client'
 import { useCart } from '../cart/CartContext'
 
 type Tab = 'story' | 'nutrition' | 'traceability'
@@ -120,12 +120,19 @@ export function ProductDetailRevamp() {
         {Object.keys(product.nutrition).length === 0 && !lot?.moisture_pct && <p>No nutrition values have been published yet.</p>}
       </div>}
       {tab === 'traceability' && (lot ? <div className="tab-panel trace-grid" aria-label={`Proof for lot ${lot.code}`}>
-        {lot.farms && <div><span>01</span><strong>Farm</strong><small>{lot.farms}</small></div>}
-        {lot.mill && <div><span>02</span><strong>Mill</strong><small>{lot.mill}</small></div>}
-        <div><span>03</span><strong>Pressed</strong><small>{lot.pressed_on}</small></div>
-        {lot.lab && <div><span>04</span><strong>Lab report</strong><small>{lot.lab}{lot.sulphur ? ` · sulphur ${lot.sulphur}` : ''}</small></div>}
-        <div><span>05</span><strong>Current allocation</strong><small>{lot.code}</small></div>
+        {traceSteps(lot).map(([title, detail], index) => <div key={title}><span>{`0${index + 1}`}</span><strong>{title}</strong><small>{detail}</small></div>)}
       </div> : <div className="tab-panel state-panel"><h2>No sellable lot for this pack.</h2><p>Lot provenance will appear after current stock is allocated.</p></div>)}
     </div>
   </section>
+}
+
+/** What is known about a lot, in order. A step without data is left out. */
+function traceSteps(lot: CurrentLot) {
+  return [
+    ['Farm', lot.farms],
+    ['Mill', lot.mill],
+    ['Pressed', lot.pressed_on],
+    ['Lab report', [lot.lab, lot.sulphur && `sulphur ${lot.sulphur}`].filter(Boolean).join(' · ')],
+    ['Current allocation', lot.code],
+  ].filter(([, detail]) => detail)
 }
