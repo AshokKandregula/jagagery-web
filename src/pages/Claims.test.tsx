@@ -185,12 +185,12 @@ describe("a lot's lab facts show only when it has a report", () => {
     ['with a report', testedLot, ['iron mg', 'Lot moisture']],
     ['without a report', untestedLot, ['iron mg']],
   ])('the nutrition tab takes lab results only from a lot %s', async (_name, lot, facts) => {
-    product = productWith({ nutrition: { iron_mg: '11.4', sulphur: 'None', moisture_pct: '4.1' } }, lot)
+    product = productWith({ nutrition: { iron_mg: '11.4', sulphur: 'None', Sulfur_ppm: '0', moisture_pct: '4.1' } }, lot)
     host(<ProductDetailRevamp />, '/shop/2', '/shop/:id')
     await userEvent.click(await screen.findByRole('tab', { name: 'Nutrition' }))
 
     expect(screen.getByText('11.4')).toBeInTheDocument()
-    expect(screen.queryAllByText(/^(iron|sulphur|moisture|lot moisture)/i).map((fact) => fact.textContent)).toEqual(facts)
+    expect(screen.queryAllByText(/^(iron|sul|moisture|lot moisture)/i).map((fact) => fact.textContent)).toEqual(facts)
   })
 
   it('the nutrition tab says so when the record holds only lab results and the lot has no report', async () => {
