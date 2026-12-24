@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearToken, confirmPayment, createOrder, fetchOffers, fetchOrder, fetchPaymentOptions, OrderNotPayableError, requestOtp, setToken, startPayment, verifyOtp } from './client'
+import {
+  clearToken, confirmPayment, ConnectionError, createOrder, fetchMe, fetchOffers, fetchOrder, fetchPaymentOptions,
+  OrderNotPayableError, requestOtp, setToken, SignedOutError, SignInLimitError, signOut, startPayment, verifyOtp,
+} from './client'
 
 function jsonResponse(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
@@ -18,6 +21,55 @@ describe('customer client', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/auth/otp/request/')
     expect(JSON.parse(init?.body as string)).toEqual({ phone: '+919845022319' })
+  })
+
+  it('requestOtp says when another code can be asked for', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+    fetchMock.mockResolvedValue(jsonResponse(201, { detail: 'OTP sent.', expires_in: 300, resend_in: 45 }))
+    await expect(requestOtp('+919845022319')).resolves.toBe(45)
+    // A server from before the limits does not say it.
+    fetchMock.mockResolvedValue(jsonResponse(201, { detail: 'OTP sent.', expires_in: 300 }))
+    await expect(requestOtp('+919845022319')).resolves.toBe(30)
+  })
+
+  it('requestOtp turns a limit into the words and the seconds left', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse(429, { detail: 'Too many codes for this number.', retry_after: 1800 }),
+    )
+    const refusal: unknown = await requestOtp('+919845022319').catch((reason: unknown) => reason)
+    expect(refusal).toBeInstanceOf(SignInLimitError)
+    expect(refusal).toMatchObject({ message: 'Too many codes for this number.', retryAfter: 1800 })
+  })
+
+  it('requestOtp says so when codes cannot be sent, or the shop cannot be reached', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+    fetchMock.mockResolvedValue(jsonResponse(503, { detail: 'We cannot send sign-in codes right now.' }))
+    await expect(requestOtp('+919845022319')).rejects.toThrow('We cannot send sign-in codes right now.')
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(requestOtp('+919845022319')).rejects.toBeInstanceOf(ConnectionError)
+  })
+
+  it('signOut ends the session on the server with its token', async () => {
+    setToken('tok-123')
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, status: 204 } as Response)
+    await signOut()
+    const [url, init] = fetchMock.mock.calls[0]
+    expect([url, init?.method]).toEqual(['/api/auth/sign-out/', 'POST'])
+    expect((init?.headers as Record<string, string>).Authorization).toBe('Token tok-123')
+  })
+
+  it('signOut accepts a session that had already ended, and nothing else', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(401, {}))
+    await expect(signOut()).resolves.toBeUndefined()
+    fetchMock.mockResolvedValue(jsonResponse(500, {}))
+    await expect(signOut()).rejects.toThrow('Could not sign out.')
+  })
+
+  it('fetchMe tells an ended session from another failure', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(401, {}))
+    await expect(fetchMe()).rejects.toBeInstanceOf(SignedOutError)
+    fetchMock.mockResolvedValue(jsonResponse(500, {}))
+    await expect(fetchMe()).rejects.toThrow('Could not load your account.')
   })
 
   it('verifyOtp sends consent flags and returns the token', async () => {
