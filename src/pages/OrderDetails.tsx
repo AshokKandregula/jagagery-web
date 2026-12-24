@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   fetchCancellation, fetchOrder, fetchOrderPayment, fetchTracking, getToken, SignedOutError,
@@ -32,6 +32,9 @@ export function OrderDetails() {
   const [signedOut, setSignedOut] = useState(() => !getToken())
   const [attempt, setAttempt] = useState(0)
   const [changeError, setChangeError] = useState('')
+  const [changing, setChanging] = useState(false)
+  const [changes, setChanges] = useState(0)
+  const news = useRef<HTMLDivElement>(null)   // where a change is reported: the top of the page
 
   useEffect(() => {
     if (signedOut) return undefined
@@ -49,16 +52,31 @@ export function OrderDetails() {
     return () => { cancelled = true }
   }, [id, attempt, signedOut])
 
-  /** Read the order again after the customer changed it, or tried to; `message` is why it failed. */
-  async function readAgain(message: string) {
+  useEffect(() => { if (changes > 0) news.current?.focus() }, [changes])
+
+  /** One change at a time: paying, switching and cancelling lock each other. */
+  function startChange() {
+    setChangeError('')
+    setChanging(true)
+  }
+
+  /**
+   * Read the order again after a change or a try. `message` is why it failed; it is dropped when
+   * `isDone` shows that the change was made and only its answer was lost.
+   */
+  async function readAgain(message: string, isDone: (order: Order) => boolean = () => false) {
     setChangeError(message)
     try {
-      setFacts(await fetchFacts(Number(id)))
+      const fresh = await fetchFacts(Number(id))
+      setFacts(fresh)
+      if (isDone(fresh.order)) setChangeError('')
     } catch (reason) {
       if (reason instanceof SignedOutError) setSignedOut(true)
       // After a failure its message already stands; after a success the page would be out of date.
       else if (!message) setError(reason instanceof Error ? reason.message : 'Could not load this order.')
     }
+    setChanging(false)
+    setChanges((count) => count + 1)
   }
 
   if (signedOut) return <OrdersSignIn next={`/orders/${id}`} />
@@ -82,22 +100,24 @@ export function OrderDetails() {
       <Link className="text-link" to="/orders">← Your orders</Link>
       <h1>{order.code}</h1>
       <p className="muted">Placed {formatTime(order.created_at)}</p>
-      <p><strong>{order.status_display}</strong></p>
-      {changeError && <div className="error" role="alert">{changeError}</div>}
+      <div ref={news} tabIndex={-1} className="order-news">
+        <p><strong>{order.status_display}</strong></p>
+        {changeError && <div className="error" role="alert">{changeError}</div>}
+        {order.status === 'CANCELLED' && <CancelFacts cancellation={cancellation} />}
+      </div>
       {payment.payment_state === 'AWAITING_PAYMENT' && (
         <div className="order-row unpaid">
           <p>The mill starts packing once the payment arrives.</p>
-          <PayNow order={order} amount={payment.amount} onStart={() => setChangeError('')} onFailed={readAgain} />
+          <PayNow order={order} amount={payment.amount} locked={changing} onStart={startChange} onFailed={readAgain} />
           {payment.cash_on_delivery_amount && (
             <PayInCash
-              orderId={order.id} amount={payment.cash_on_delivery_amount}
-              onStart={() => setChangeError('')} onDone={readAgain}
+              orderId={order.id} amount={payment.cash_on_delivery_amount} locked={changing} onStart={startChange}
+              onDone={(message) => readAgain(message, (fresh) => fresh.payment_method === 'COD')}
             />
           )}
         </div>
       )}
-      <Steps order={order} />
-      {order.status === 'CANCELLED' && <CancelFacts cancellation={cancellation} />}
+      {order.status !== 'CANCELLED' && <Steps order={order} />}
       <div className="order-cards">
         <Card title="Products">
           {order.items.map((item) => <ProductLine key={item.id} item={item} />)}
@@ -115,8 +135,8 @@ export function OrderDetails() {
         {cancellation.can_cancel && (
           <Card title="Cancel this order">
             <CancelOrder
-              orderId={order.id} cancellation={cancellation}
-              onStart={() => setChangeError('')} onDone={readAgain}
+              orderId={order.id} cancellation={cancellation} locked={changing} onStart={startChange}
+              onDone={(message) => readAgain(message, (fresh) => fresh.status === 'CANCELLED')}
             />
           </Card>
         )}
@@ -143,7 +163,6 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Steps({ order }: { order: Order }) {
-  if (order.status === 'CANCELLED') return <p>This order was cancelled.</p>
   return (
     <ol className="journey order-steps" aria-label="Steps of this order">
       {orderSteps(order.status).map(({ label, state }, index) => (
@@ -159,14 +178,15 @@ function Steps({ order }: { order: Order }) {
 function CancelFacts({ cancellation }: { cancellation: OrderCancellation }) {
   const { cancelled_text: who, cancelled_at: when, refund_state: state } = cancellation
   return (
-    <div className="order-cancelled">
+    <>
+      <p>This order was cancelled.</p>
       {when && <p>{`${who} on ${formatTime(when)}.`}</p>}
       <p>
         {state === 'NOTHING_TO_REFUND'
           ? 'Nothing was paid online, so there is nothing to refund.'
           : `Refund: ₹${cancellation.refund_amount} · ${cancellation.refund_state_display}`}
       </p>
-    </div>
+    </>
   )
 }
 

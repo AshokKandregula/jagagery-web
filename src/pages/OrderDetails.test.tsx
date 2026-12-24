@@ -300,11 +300,47 @@ describe('cancelling an order', () => {
     expect(vi.mocked(cancelOrder).mock.calls).toEqual([[7, 'CHANGED_MIND']])
   })
 
-  it('says that nothing goes back when nothing was paid', async () => {
+  it('takes the reader to the news at the top', async () => {
+    const user = userEvent.setup()
+    host()
+    await user.click(await screen.findByRole('button', { name: 'Cancel order' }))
+    expect(screen.getByText('₹389.20 goes back to the way you paid.')).toHaveFocus()
+    await user.click(screen.getByRole('radio', { name: 'Another reason' }))
+    vi.mocked(fetchOrder).mockResolvedValue(gone)
+    vi.mocked(fetchCancellation).mockResolvedValue(wasCancelled)
+    await user.click(confirm())
+    const news = (await screen.findByText('This order was cancelled.')).parentElement
+    await waitFor(() => expect(news).toHaveFocus())
+  })
+
+  it('shows no failure when only the answer was lost and the order is cancelled', async () => {
+    const user = userEvent.setup()
+    vi.mocked(cancelOrder).mockRejectedValue(new Error('We could not reach the shop.'))
+    host()
+    await user.click(await screen.findByRole('button', { name: 'Cancel order' }))
+    await user.click(screen.getByRole('radio', { name: 'Another reason' }))
+    vi.mocked(fetchOrder).mockResolvedValue(gone)
+    vi.mocked(fetchCancellation).mockResolvedValue(wasCancelled)
+    await user.click(confirm())
+    expect(await screen.findByText('Refund: ₹389.20 · On its way')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('sends one cancel for a double press', async () => {
+    const user = userEvent.setup()
+    vi.mocked(cancelOrder).mockReturnValue(new Promise(() => {}))
+    host()
+    await user.click(await screen.findByRole('button', { name: 'Cancel order' }))
+    await user.click(screen.getByRole('radio', { name: 'Another reason' }))
+    await user.dblClick(confirm())
+    expect(cancelOrder).toHaveBeenCalledTimes(1)
+  })
+
+  it('promises nothing when nothing would go back', async () => {
     vi.mocked(fetchCancellation).mockResolvedValue({ ...canCancel, refund_amount: '0.00' })
     host()
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Cancel order' }))
-    expect(screen.getByText('Nothing was paid online, so there is nothing to refund.')).toBeInTheDocument()
+    expect(screen.getByText('There is nothing to refund.')).toBeInTheDocument()
   })
 
   it('keeps the order when the customer changes their mind', async () => {
@@ -312,7 +348,7 @@ describe('cancelling an order', () => {
     host()
     await user.click(await screen.findByRole('button', { name: 'Cancel order' }))
     await user.click(screen.getByRole('button', { name: 'Keep the order' }))
-    expect(screen.getByRole('button', { name: 'Cancel order' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel order' })).toHaveFocus()
     expect(cancelOrder).not.toHaveBeenCalled()
   })
 
@@ -384,6 +420,27 @@ describe('paying in cash after all', () => {
     expect(await screen.findByText('To pay in cash on delivery')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Pay/ })).not.toBeInTheDocument()
     expect(switchToCash).toHaveBeenCalledWith(7)
+  })
+
+  it('does not let a payment and a switch run at the same time', async () => {
+    const user = userEvent.setup()
+    vi.mocked(payForOrder).mockReturnValue(new Promise(() => {}))
+    vi.mocked(fetchCancellation).mockResolvedValue(canCancel)
+    host()
+    await user.click(await screen.findByRole('button', { name: /Pay now/ }))
+    expect(screen.getByRole('button', { name: /Pay cash on delivery/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel order' })).toBeDisabled()
+  })
+
+  it('shows no failure when only the answer was lost and it is cash now', async () => {
+    vi.mocked(switchToCash).mockRejectedValue(new Error('We could not reach the shop.'))
+    host()
+    const button = await screen.findByRole('button', { name: /Pay cash on delivery/ })
+    vi.mocked(fetchOrder).mockResolvedValue({ ...order, status: 'PENDING', payment_method: 'COD' })
+    vi.mocked(fetchOrderPayment).mockResolvedValue(cash)
+    await userEvent.setup().click(button)
+    expect(await screen.findByText('To pay in cash on delivery')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
   })
 
   it('shows why it could not be switched', async () => {

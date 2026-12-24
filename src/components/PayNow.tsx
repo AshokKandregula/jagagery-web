@@ -6,6 +6,8 @@ import { payForOrder } from '../payments/payForOrder'
 interface PayNowProps {
   order: Pick<Order, 'id' | 'code' | 'payment_method'>
   amount: string
+  /** Another change of this order is under way. */
+  locked?: boolean
   /** Take away the message of an earlier try. */
   onStart: () => void
   /** Show the message and read the order again: it may be paid, held by a bank, or too late by now. */
@@ -13,7 +15,7 @@ interface PayNowProps {
 }
 
 /** Pay an order that is still unpaid, then open its page. */
-export function PayNow({ order, amount, onStart, onFailed }: PayNowProps) {
+export function PayNow({ order, amount, locked = false, onStart, onFailed }: PayNowProps) {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
 
@@ -30,7 +32,7 @@ export function PayNow({ order, amount, onStart, onFailed }: PayNowProps) {
   }
 
   return (
-    <button className="btn" type="button" disabled={busy} onClick={() => void pay()}>
+    <button className="btn" type="button" disabled={busy || locked} onClick={() => void pay()}>
       {busy ? 'Waiting for the payment…' : `Pay now · ₹${amount}`}
     </button>
   )
