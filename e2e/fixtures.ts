@@ -1,4 +1,4 @@
-import type { Certificate, Customer, CurrentLot, Offer, Order, Payment, PaymentProof, Product } from '../src/api/client'
+import type { Certificate, Customer, CurrentLot, Offer, Order, OrderHistoryRow, OrderPayment, Payment, PaymentProof, Product, Tracking } from '../src/api/client'
 
 // Fake backend data. Every shape follows contract/openapi.yaml in the hub
 // (field names, types, decimal strings for money), including fields the
@@ -6,7 +6,6 @@ import type { Certificate, Customer, CurrentLot, Offer, Order, Payment, PaymentP
 // Test data only: no real customer, phone number or token.
 
 // Contract fields the client types leave out because no screen reads them.
-type OrderRead = Order & { ship_phone: string; ship_line: string; ship_pincode: string }
 type PaymentRead = Payment & {
   handling_fee: string; provider_ref: string; created_at: string; paid_at: string | null
 }
@@ -96,7 +95,7 @@ export const customer: Customer = { id: 31, phone: `+91${TEST_PHONE_DIGITS}`, na
 // Two 500 g blocks with HARVEST10. The server's figures (10% off, GST on the
 // discounted value) differ from the bag's preview of ₹427 on purpose, so a
 // screen showing them proves it shows the server's numbers.
-export const placedOrder: OrderRead = {
+export const placedOrder: Order = {
   id: 501,
   code: 'VAJ-E2E-0501',
   status: 'PENDING',
@@ -139,7 +138,7 @@ export const pendingPayment: PaymentRead = {
 // What Razorpay's window hands back after a payment.
 export const proof: PaymentProof = { razorpay_payment_id: 'pay_e2e', razorpay_signature: 'e2e-signature' }
 
-export const unpaidOrder: OrderRead = {
+export const unpaidOrder: Order = {
   ...placedOrder, status_display: 'Awaiting payment', payment_due_at: '2026-12-01T10:15:00+05:30',
 }
 
@@ -164,3 +163,41 @@ export const certificate: Certificate = {
 // What DRF sends when OrderCreateSerializer.create raises a ValidationError:
 // a bare list of messages, with no `detail` key.
 export const outOfStockError = ['Classic Jaggery Block 500 g does not have enough sellable stock.']
+
+// --- Your orders and order details ---------------------------------------------
+export const unpaidRow: OrderHistoryRow = {
+  id: 503, code: 'VAJ-E2E-0503', created_at: '2026-12-03T09:30:00+05:30', status: 'PENDING',
+  status_display: 'Awaiting payment', payment_method: 'UPI', payment_due_at: '2026-12-03T10:15:00+05:30',
+  payment_state: 'AWAITING_PAYMENT', payment_state_display: 'Not paid yet', amount: '389.20',
+  products: [{ name: 'Classic Jaggery Block', form: 'BLOCK', form_display: 'Block', pack_size_grams: 500, quantity: 2 }],
+}
+export const cashRow: OrderHistoryRow = {
+  ...unpaidRow, id: 502, code: 'VAJ-E2E-0502', created_at: '2026-12-02T18:05:00+05:30', status: 'SHIPPED',
+  status_display: 'Shipped', payment_method: 'COD', payment_due_at: null,
+  payment_state: 'DUE_ON_DELIVERY', payment_state_display: 'To pay in cash on delivery', amount: '414.20',
+  products: [
+    ...unpaidRow.products,
+    {
+      name: 'Slow-set festival jaggery with a very long name for a narrow phone', form: 'POWDER',
+      form_display: 'Powder', pack_size_grams: 400, quantity: 1,
+    },
+  ],
+}
+export const cashOrder: Order = {
+  ...placedOrder, id: cashRow.id, code: cashRow.code, status: 'SHIPPED', status_display: 'Shipped',
+  payment_method: 'COD', created_at: cashRow.created_at,
+}
+export const cashPayment: OrderPayment = {
+  payment_state: 'DUE_ON_DELIVERY', payment_state_display: 'To pay in cash on delivery',
+  amount: '414.20', handling_fee: '25.00', paid_at: null, reference: '', refunds: [],
+}
+export const cashTracking: Tracking = {
+  order: cashOrder.code, status: 'SHIPPED', status_display: 'Shipped', placed_at: cashOrder.created_at,
+  items: cashOrder.items,
+  shipment: {
+    courier: 'Test Courier', awb: 'TC-42', status: 'IN_TRANSIT', status_display: 'In transit',
+    expected_delivery: '2026-12-06', delivery_partner_name: '', delivery_partner_phone: '',
+    map_latitude: null, map_longitude: null,
+    events: [{ id: 5, label: 'Left the mill', detail: 'Anakapalli', happened_at: '2026-12-03T10:00:00+05:30' }],
+  },
+}

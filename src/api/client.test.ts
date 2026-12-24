@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearToken, confirmPayment, createOrder, fetchOffers, fetchOrder, fetchPaymentOptions, OrderNotPayableError, requestOtp, setToken, startPayment, verifyOtp } from './client'
+import { clearToken, confirmPayment, createOrder, fetchOffers, fetchOrder, fetchOrderHistory, fetchOrderPayment, fetchPaymentOptions, OrderNotPayableError, requestOtp, setToken, SignedOutError, startPayment, verifyOtp } from './client'
 
 function jsonResponse(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
@@ -118,5 +118,23 @@ describe('offers client', () => {
     const retry = await startPayment(7).catch((err: unknown) => err)
     expect(retry).not.toBeInstanceOf(OrderNotPayableError)
     expect(retry).toEqual(new Error('Try again in a minute.'))
+  })
+
+  it('asks for the next page of orders with the marker of the last one', async () => {
+    setToken('tok')
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => jsonResponse(200, { results: [], next_before: null }))
+    await fetchOrderHistory()
+    await fetchOrderHistory(41)
+    expect(fetchMock.mock.calls.map(([url]) => url))
+      .toEqual(['/api/order-history/', '/api/order-history/?before=41'])
+    expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Token tok' })
+  })
+
+  it('tells a lost sign-in from an order that is not theirs', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(401, { detail: 'Invalid token.' }))
+    await expect(fetchOrderPayment(7)).rejects.toBeInstanceOf(SignedOutError)
+    fetchMock.mockResolvedValue(jsonResponse(404, { detail: 'Order not found.' }))
+    await expect(fetchOrderPayment(7)).rejects.toThrow('Order not found.')
   })
 })

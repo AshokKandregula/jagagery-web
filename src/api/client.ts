@@ -108,7 +108,7 @@ export class ConnectionError extends Error {}
 
 /** fetch throws a TypeError such as "Failed to fetch"; the customer gets words instead. */
 async function reach(
-  url: string, init: RequestInit,
+  url: string, init?: RequestInit,
   words = 'We could not reach the shop. Check your connection and try again.',
 ): Promise<Response> {
   try {
@@ -125,6 +125,15 @@ async function detailOf(res: Response, fallback: string): Promise<string> {
   } catch {
     return fallback
   }
+}
+
+/** The customer is signed out, or their sign-in is no longer valid. */
+export class SignedOutError extends Error {}
+
+/** The error for a refused read of the customer's own orders. */
+async function refusal(res: Response, fallback: string): Promise<Error> {
+  if (res.status === 401) return new SignedOutError('Please sign in to see your orders.')
+  return new Error(await detailOf(res, fallback))
 }
 
 export async function requestOtp(phone: string): Promise<void> {
@@ -168,7 +177,7 @@ export interface OrderItemRead {
 }
 export interface Order {
   id: number; code: string; status: string; status_display: string; payment_method: string
-  ship_name: string; ship_city: string; ship_state: string
+  ship_name: string; ship_phone: string; ship_line: string; ship_city: string; ship_pincode: string; ship_state: string
   subtotal: string; discount: string; shipping: string; tax?: string; total: string; coupon_code: string
   reserved_kg: string; items: OrderItemRead[]; created_at: string
   // Set while an online order is unpaid; null once paid. Optional: an older backend omits it.
@@ -195,7 +204,76 @@ export async function createOrder(payload: CheckoutInput): Promise<Order> {
 
 export async function fetchOrder(id: number): Promise<Order> {
   const res = await reach(`/api/orders/${id}/`, { headers: authHeaders() })
-  if (!res.ok) throw new Error(await detailOf(res, `Could not load order ${id}.`))
+  if (!res.ok) throw await refusal(res, `Could not load order ${id}.`)
+  return res.json()
+}
+
+// --- Order history -----------------------------------------------------------
+// contract: PaymentStateEnum
+export type PaymentState = 'PAID' | 'CHECKING_PAYMENT' | 'AWAITING_PAYMENT' | 'PAYMENT_EXPIRED'
+  | 'DUE_ON_DELIVERY' | 'PAID_ON_DELIVERY' | 'NOT_PAID'
+
+// contract: OrderHistoryProduct
+export interface OrderHistoryProduct {
+  name: string
+  form: string
+  form_display: string
+  pack_size_grams: number
+  quantity: number
+}
+
+// contract: OrderHistoryRow
+export interface OrderHistoryRow {
+  id: number
+  code: string
+  created_at: string
+  status: string
+  status_display: string
+  payment_method: string
+  payment_due_at: string | null
+  payment_state: PaymentState
+  payment_state_display: string
+  // What the customer pays, the cash on delivery fee included.
+  amount: string
+  products: OrderHistoryProduct[]
+}
+
+// contract: OrderHistoryPage
+export interface OrderHistoryPage {
+  results: OrderHistoryRow[]
+  next_before: number | null
+}
+
+// contract: OrderRefund
+export interface OrderRefund {
+  amount: string
+  status: 'ON_ITS_WAY' | 'SENT_BACK'
+  status_display: string
+  created_at: string
+}
+
+// contract: OrderPayment
+export interface OrderPayment {
+  payment_state: PaymentState
+  payment_state_display: string
+  amount: string
+  handling_fee: string
+  paid_at: string | null
+  reference: string
+  refunds: OrderRefund[]
+}
+
+/** Your own orders, newest first. `before` continues from the last page's `next_before`. */
+export async function fetchOrderHistory(before?: number): Promise<OrderHistoryPage> {
+  const query = before === undefined ? '' : `?${new URLSearchParams({ before: String(before) }).toString()}`
+  const res = await reach(`/api/order-history/${query}`, { headers: authHeaders() })
+  if (!res.ok) throw await refusal(res, 'Could not load your orders.')
+  return res.json()
+}
+
+export async function fetchOrderPayment(orderId: number): Promise<OrderPayment> {
+  const res = await reach(`/api/orders/${orderId}/payment/`, { headers: authHeaders() })
+  if (!res.ok) throw await refusal(res, 'Could not load how this order is paid.')
   return res.json()
 }
 
@@ -265,8 +343,8 @@ export interface Tracking {
 }
 
 export async function fetchTracking(orderId: number): Promise<Tracking> {
-  const res = await fetch(`/api/orders/${orderId}/tracking/`, { headers: authHeaders() })
-  if (!res.ok) throw new Error(await detailOf(res, 'Could not load tracking.'))
+  const res = await reach(`/api/orders/${orderId}/tracking/`, { headers: authHeaders() })
+  if (!res.ok) throw await refusal(res, 'Could not load tracking.')
   return res.json()
 }
 
@@ -278,7 +356,7 @@ export interface Certificate {
 }
 
 export async function fetchCertificate(lot: string): Promise<Certificate> {
-  const res = await fetch(`/api/batches/${encodeURIComponent(lot)}/certificate/`)
+  const res = await reach(`/api/batches/${encodeURIComponent(lot)}/certificate/`)
   if (!res.ok) throw new Error(await detailOf(res, 'Certificate is not ready yet.'))
   return res.json()
 }

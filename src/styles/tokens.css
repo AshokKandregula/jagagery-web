@@ -394,3 +394,40 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .offers li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
 .offers .offer-code { font-weight: 600; letter-spacing: 0.08em; border: 1px dashed var(--amber); padding: 2px 8px; }
 .offers small { color: var(--ink-soft); }
+
+/* Your orders and order details. */
+.orders-page .btn, .orders-page .text-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+.orders-page > h1 { font-size: clamp(38px,5vw,60px); overflow-wrap: anywhere; }
+.order-list { display: grid; gap: 16px; margin: 28px 0; }
+.order-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 32px; padding: 22px; border: 1px solid var(--line); background: var(--cream-card); }
+.order-row.unpaid { border: 2px solid var(--amber); }
+.order-row > div { min-width: 0; overflow-wrap: anywhere; }
+.order-row h2 { font-size: 24px; }
+.order-row ul, .order-updates { list-style: none; margin: 12px 0; padding: 0; }
+.order-row li { margin: 4px 0; }
+.order-row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; }
+.order-row-side > strong { font: 600 23px var(--serif); }
+.order-steps { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin: 28px 0 10px; }
+.order-steps li { display: flex; padding-bottom: 0; }
+.order-steps li::after { display: none; }
+.order-steps li.done > span { background: var(--ok); color: white; }
+.order-steps li.next { color: var(--ink-soft); }
+.order-steps small { display: block; }
+.order-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
+.order-cards > :first-child { grid-column: 1/-1; }
+.parcel-card > .order-product { gap: 16px; margin-top: 14px; }
+.order-product > div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.lot-certificate { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; font-size: 13px; }
+.lot-certificate dl, .lot-certificate p { flex-basis: 100%; }
+.lot-certificate dl { max-width: 460px; }
+.order-facts { margin: 14px 0 0; }
+.order-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+.order-facts dt { color: var(--ink-soft); }
+.order-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.order-updates li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); }
+.order-updates span, .order-updates small { color: var(--ink-soft); }
+@media (max-width: 680px) {
+  .order-cards { grid-template-columns: 1fr; }
+  .order-steps { grid-template-columns: 1fr 1fr; }
+  .order-row-side { align-items: flex-start; text-align: left; }
+}

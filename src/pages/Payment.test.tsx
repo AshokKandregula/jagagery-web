@@ -22,7 +22,8 @@ vi.mock('../payments/payForOrder', () => ({ payForOrder: vi.fn() }))
 
 const placed: Order = {
   id: 7, code: 'VAJ-0007', status: 'PENDING', status_display: 'To pack', payment_method: 'UPI',
-  ship_name: 'Test Customer', ship_city: 'Vizag', ship_state: 'Andhra Pradesh',
+  ship_name: 'Test Customer', ship_phone: '+919000000001', ship_line: '1 Test Street',
+  ship_city: 'Vizag', ship_pincode: '531001', ship_state: 'Andhra Pradesh',
   subtotal: '360.00', discount: '0.00', shipping: '49.00', tax: '18.00', total: '427.00',
   coupon_code: '', reserved_kg: '1.00', created_at: '2026-01-01T00:00:00Z',
   items: [{
