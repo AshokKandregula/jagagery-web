@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Product, Seller, Variant } from '../api/client'
-import { NO_LOT, NOT_GIVEN, netQuantity, packFacts, shopFacts } from './labelFacts'
+import { NO_LOT, NOT_GIVEN, netQuantity, packFacts, shopFacts, unitPrice } from './labelFacts'
 
 const variant: Variant = {
   id: 11, sku: 'BLK-400', form: 'BLOCK', form_display: 'Block', pack_size_grams: 400,
@@ -59,6 +59,11 @@ describe('labelFacts', () => {
       packer_name: '', packer_address: '', customer_care_phone: '', customer_care_email: '', fssai_licence: '',
     })
     expect(unset.map((fact) => fact.value)).toEqual([NOT_GIVEN, NOT_GIVEN, NOT_GIVEN, NOT_GIVEN])
+  })
+
+  it('says what GST comes on top of the unit price', () => {
+    expect(unitPrice({ ...product, gst_rate: '2.50' }, variant)).toBe('₹375.00 per kg · + 2.5% GST')
+    expect(unitPrice({ ...product, gst_rate: '0.00' }, variant)).toBe('₹375.00 per kg · no GST')
   })
 
   it('writes weights from one kilogram in kilograms', () => {

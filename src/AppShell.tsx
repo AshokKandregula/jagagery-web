@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link, Route, Routes, useNavigate } from 'react-router-dom'
-import { fetchProducts, fetchSeller } from './api/client'
+import { fetchProducts } from './api/client'
 import { useCart } from './cart/CartContext'
 import { AccountRevamp } from './pages/AccountRevamp'
 import { BagRevamp } from './pages/BagRevamp'
@@ -11,6 +11,7 @@ import { ListingRevamp } from './pages/ListingRevamp'
 import { ProductDetailRevamp } from './pages/ProductDetailRevamp'
 import { TrackingRevamp } from './pages/TrackingRevamp'
 import { Wholesale } from './pages/Wholesale'
+import { useSeller } from './useSeller'
 
 export function AppShell() {
   const { count } = useCart()
@@ -19,21 +20,14 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [licence, setLicence] = useState('')
+  // No number is claimed while it is unknown, whether not recorded or not loaded.
+  const licence = useSeller().seller?.fssai_licence
 
   useEffect(() => {
     fetchProducts().then((products) => {
       const current = products.find((product) => product.current_lot)?.current_lot
       if (current) setLot({ code: current.code, left: Number(current.remaining_kg).toFixed(0) })
     }).catch(() => undefined)
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    fetchSeller()
-      .then((seller) => { if (!cancelled) setLicence(seller.fssai_licence) })
-      .catch(() => { /* without the shop's data no licence number is claimed */ })
-    return () => { cancelled = true }
   }, [])
 
   function search(event: FormEvent) {

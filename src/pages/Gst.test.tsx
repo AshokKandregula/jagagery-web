@@ -29,7 +29,7 @@ const productWith = (gst_rate?: string): Product => ({
   ...(gst_rate === undefined ? {} : { gst_rate }),
   variants: [{
     id: 3, sku: 'VAJ-SUG-BLK-500', form: 'BLOCK', form_display: 'Block',
-    pack_size_grams: 500, price: '180.00', mrp: '210.00', is_sample: false,
+    pack_size_grams: 500, price: '180.00', mrp: '210.00', unit_price_per_kg: '360.00', is_sample: false,
     is_active: true, is_available: true, available_quantity: 12, current_lot: lot,
   }],
 })
@@ -59,6 +59,7 @@ vi.mock('../api/client', async () => {
     fetchProduct: vi.fn(async () => product),
     fetchProducts: vi.fn(async () => [product]),
     fetchOrder: vi.fn(async () => order),
+    fetchSeller: vi.fn(async () => { throw new Error('not under test') }),
     getToken: vi.fn(() => 'signed-in'),
     createOrder: vi.fn(),
     startPayment: vi.fn(),
@@ -286,15 +287,15 @@ describe('confirmation: GST from the server', () => {
 
 describe('product page: GST caption', () => {
   it.each([
-    ['5.00', '₹360 / kg · + 5% GST'],
-    ['2.50', '₹360 / kg · + 2.5% GST'],
-    ['12.00', '₹360 / kg · + 12% GST'],
-    ['0.00', '₹360 / kg · no GST'],
+    ['5.00', '₹360.00 per kg · + 5% GST'],
+    ['2.50', '₹360.00 per kg · + 2.5% GST'],
+    ['12.00', '₹360.00 per kg · + 12% GST'],
+    ['0.00', '₹360.00 per kg · no GST'],
   ])('rate %s reads "%s"', async (rate, caption) => {
     product = productWith(rate)
     host(<ProductDetailRevamp />, '/shop/2', '/shop/:id')
 
-    expect(await screen.findByText(caption)).toBeInTheDocument()
+    expect(await screen.findAllByText(caption)).toHaveLength(2) // under the price and on the label
     expect(screen.queryByText(/taxes included/i)).not.toBeInTheDocument()
   })
 
@@ -302,7 +303,7 @@ describe('product page: GST caption', () => {
     product = productWith(undefined)
     host(<ProductDetailRevamp />, '/shop/2', '/shop/:id')
 
-    expect(await screen.findByText('₹360 / kg')).toBeInTheDocument()
+    expect(await screen.findAllByText('₹360.00 per kg')).toHaveLength(2)
     expect(screen.queryByText(/GST/)).not.toBeInTheDocument()
   })
 

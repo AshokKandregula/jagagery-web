@@ -98,7 +98,11 @@ export async function fetchSeller(): Promise<Seller> {
   const words = 'We could not load the packer’s details.'
   const res = await reach('/api/seller/', {}, words)
   if (!res.ok) throw new Error(words)
-  return res.json()
+  try {
+    return await res.json()
+  } catch {
+    throw new Error(words)
+  }
 }
 
 // --- Offers (advertised discount codes) -------------------------------------

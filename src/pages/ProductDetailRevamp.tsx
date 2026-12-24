@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { fetchProduct, fetchSeller, type Product, type Seller } from '../api/client'
+import { fetchProduct, type Product } from '../api/client'
 import { useCart } from '../cart/CartContext'
 import { LabelFacts } from '../components/LabelFacts'
+import { unitPrice } from '../label/labelFacts'
+import { useSeller } from '../useSeller'
 
 type Tab = 'story' | 'nutrition' | 'traceability'
 
@@ -16,9 +18,7 @@ export function ProductDetailRevamp() {
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
   const [tab, setTab] = useState<Tab>('story')
-  const [seller, setSeller] = useState<Seller | null>(null)
-  const [sellerError, setSellerError] = useState('')
-  const [sellerTry, setSellerTry] = useState(0)
+  const { seller, error: sellerError, retry: retrySeller } = useSeller()
 
   const load = () => {
     setLoading(true)
@@ -37,15 +37,6 @@ export function ProductDetailRevamp() {
 
   useEffect(load, [id])
 
-  useEffect(() => {
-    let cancelled = false
-    setSellerError('')
-    fetchSeller()
-      .then((facts) => { if (!cancelled) setSeller(facts) })
-      .catch((err) => { if (!cancelled) setSellerError(err instanceof Error ? err.message : String(err)) })
-    return () => { cancelled = true }
-  }, [sellerTry])
-
   const variant = useMemo(
     () => product?.variants.find((item) => item.id === selected),
     [product, selected],
@@ -55,10 +46,6 @@ export function ProductDetailRevamp() {
   if (error || !product) return <section className="container page-top state-panel"><p>{error || 'Not found.'}</p><button className="btn ghost" onClick={load}>Try again</button></section>
 
   const lot = variant?.current_lot ?? null
-  // Number() drops the trailing zeros of the API string: "5.00" → 5, "2.50" → 2.5.
-  // No rate at all (an older backend) is unknown, not zero, so the caption then says nothing.
-  const gstRate = product.gst_rate === undefined ? null : Number(product.gst_rate)
-  const gstCaption = gstRate === null ? '' : gstRate > 0 ? ` · + ${gstRate}% GST` : ' · no GST'
   const canBuy = Boolean(variant?.is_active && variant.is_available)
   const saving = variant && Number(variant.mrp) > 0
     ? Math.round((1 - Number(variant.price) / Number(variant.mrp)) * 100)
@@ -98,7 +85,7 @@ export function ProductDetailRevamp() {
         <div className="rating large">★ {product.rating} <a href="#reviews">{product.review_count} verified reviews</a></div>
         {variant && <>
           <div className="detail-price"><strong>₹{Number(variant.price).toFixed(0)}</strong><del>₹{Number(variant.mrp).toFixed(0)}</del>{saving > 0 && <span>Save {saving}%</span>}</div>
-          <p className="per-kg">₹{Math.round(Number(variant.price) / variant.pack_size_grams * 1000)} / kg{gstCaption}</p>
+          <p className="per-kg">{unitPrice(product, variant)}</p>
         </>}
         <fieldset className="size-picker">
           <legend>Choose a pack</legend>
@@ -130,7 +117,7 @@ export function ProductDetailRevamp() {
       variant={variant}
       seller={seller}
       sellerError={sellerError}
-      onRetry={() => setSellerTry(sellerTry + 1)}
+      onRetry={retrySeller}
     />}
     <div className="proof-tabs">
       <div role="tablist" aria-label="Product proof"><button role="tab" aria-selected={tab === 'story'} onClick={() => setTab('story')}>What it is</button><button role="tab" aria-selected={tab === 'nutrition'} onClick={() => setTab('nutrition')}>Nutrition</button><button role="tab" aria-selected={tab === 'traceability'} onClick={() => setTab('traceability')}>Traceability</button></div>

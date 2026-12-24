@@ -20,12 +20,22 @@ export function netQuantity(grams: number): string {
   return grams >= 1000 ? `${grams / 1000} kg` : `${grams} g`
 }
 
-/** Facts of the product and the chosen pack. */
+/** The server's price per kg and the GST that comes on top; null when there is no unit price. */
+export function unitPrice(product: Product, variant: Variant): string | null {
+  if (!variant.unit_price_per_kg) return null
+  const perKg = `₹${variant.unit_price_per_kg} per kg`
+  // No rate at all (an older backend) is unknown, not zero, so nothing is said about it.
+  if (product.gst_rate === undefined) return perKg
+  // Number() drops the trailing zeros of the API string: "5.00" → 5, "2.50" → 2.5.
+  const rate = Number(product.gst_rate)
+  return `${perKg} · ${rate > 0 ? `+ ${rate}% GST` : 'no GST'}`
+}
+
 export function packFacts(product: Product, variant: Variant): LabelFact[] {
   const facts = [
     fact('Net quantity', netQuantity(variant.pack_size_grams)),
     fact('MRP (including all taxes)', variant.mrp && `₹${variant.mrp}`),
-    fact('Unit price', variant.unit_price_per_kg && `₹${variant.unit_price_per_kg} per kg`),
+    fact('Unit price', unitPrice(product, variant)),
     fact('Best before (current lot)', variant.current_lot?.best_before, NO_LOT),
     fact('Country of origin', product.country_of_origin),
   ]

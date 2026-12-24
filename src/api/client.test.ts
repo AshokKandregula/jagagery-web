@@ -128,6 +128,8 @@ describe('offers client', () => {
 
     fetchMock.mockResolvedValue(jsonResponse(500, {}))
     await expect(fetchSeller()).rejects.toThrow('We could not load the packer’s details.')
+    fetchMock.mockResolvedValue(new Response('<html>', { status: 200 }))
+    await expect(fetchSeller()).rejects.toThrow('We could not load the packer’s details.')
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(fetchSeller()).rejects.toThrow('We could not load the packer’s details.')
   })
