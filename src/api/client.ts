@@ -264,6 +264,19 @@ export interface OrderPayment {
   paid_at: string | null
   reference: string
   refunds: OrderRefund[]
+  /** What it costs in cash, the fee included; null or absent when it cannot be switched. */
+  cash_on_delivery_amount?: string | null
+}
+
+// contract: OrderCancellation
+export interface OrderCancellation {
+  can_cancel: boolean
+  reasons: { code: string; label: string }[]
+  refund_amount: string
+  refund_state: 'NOTHING_TO_REFUND' | 'BEING_ARRANGED' | 'ON_ITS_WAY' | 'SENT_BACK' | null
+  refund_state_display: string
+  cancelled_at: string | null
+  cancelled_text: string
 }
 
 /** Your own orders, newest first. `before` continues from the last page's `next_before`. */
@@ -280,6 +293,28 @@ export async function fetchOrderPayment(orderId: number): Promise<OrderPayment> 
   return res.json()
 }
 
+export async function fetchCancellation(orderId: number): Promise<OrderCancellation> {
+  const res = await reach(`/api/orders/${orderId}/cancellation/`, { headers: authHeaders() })
+  if (!res.ok) throw await refusal(res, 'Could not load whether this order can be cancelled.')
+  return res.json()
+}
+
+/** Cancel the whole order. Sending it again changes nothing and refunds nothing twice. */
+export async function cancelOrder(orderId: number, reason: string): Promise<void> {
+  const res = await reach(`/api/orders/${orderId}/cancellation/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ reason }),
+  })
+  if (!res.ok) throw await refusal(res, 'Could not cancel this order.')
+}
+
+/** Pay an unpaid online order in cash on delivery instead. */
+export async function switchToCash(orderId: number): Promise<void> {
+  const res = await reach(`/api/orders/${orderId}/cash-on-delivery/`, { method: 'POST', headers: authHeaders() })
+  if (!res.ok) throw await refusal(res, 'Could not change how this order is paid.')
+}
+
 // --- Payments ----------------------------------------------------------------
 // contract: RazorpayCheckout
 export interface RazorpayCheckout {
@@ -287,6 +322,8 @@ export interface RazorpayCheckout {
   razorpay_order_id: string
   amount_paise: number
   currency: string
+  /** The phone number to fill in. Absent unless the shop allows sending it. */
+  contact?: string
 }
 
 // contract: Payment

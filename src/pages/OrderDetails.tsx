@@ -1,11 +1,13 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
-  fetchOrder, fetchOrderPayment, fetchTracking, getToken, SignedOutError,
-  type Order, type OrderItemRead, type OrderPayment, type Tracking,
+  fetchCancellation, fetchOrder, fetchOrderPayment, fetchTracking, getToken, SignedOutError,
+  type Order, type OrderCancellation, type OrderItemRead, type OrderPayment, type Tracking,
 } from '../api/client'
+import { CancelOrder } from '../components/CancelOrder'
 import { LotCertificate } from '../components/LotCertificate'
 import { OrdersSignIn } from '../components/OrdersSignIn'
+import { PayInCash } from '../components/PayInCash'
 import { PayNow } from '../components/PayNow'
 import { formatDay, formatTime, formName, orderSteps, paymentMethodName } from '../orders/orderFacts'
 
@@ -13,13 +15,14 @@ interface Facts {
   order: Order
   payment: OrderPayment
   tracking: Tracking
+  cancellation: OrderCancellation
 }
 
 async function fetchFacts(orderId: number): Promise<Facts> {
-  const [order, payment, tracking] = await Promise.all([
-    fetchOrder(orderId), fetchOrderPayment(orderId), fetchTracking(orderId),
+  const [order, payment, tracking, cancellation] = await Promise.all([
+    fetchOrder(orderId), fetchOrderPayment(orderId), fetchTracking(orderId), fetchCancellation(orderId),
   ])
-  return { order, payment, tracking }
+  return { order, payment, tracking, cancellation }
 }
 
 export function OrderDetails() {
@@ -28,14 +31,14 @@ export function OrderDetails() {
   const [error, setError] = useState('')
   const [signedOut, setSignedOut] = useState(() => !getToken())
   const [attempt, setAttempt] = useState(0)
-  const [payError, setPayError] = useState('')
+  const [changeError, setChangeError] = useState('')
 
   useEffect(() => {
     if (signedOut) return undefined
     let cancelled = false
     setFacts(null)
     setError('')
-    setPayError('')
+    setChangeError('')
     fetchFacts(Number(id))
       .then((loaded) => { if (!cancelled) setFacts(loaded) })
       .catch((reason: unknown) => {
@@ -46,13 +49,15 @@ export function OrderDetails() {
     return () => { cancelled = true }
   }, [id, attempt, signedOut])
 
-  async function paymentFailed(message: string) {
-    setPayError(message)
+  /** Read the order again after the customer changed it, or tried to; `message` is why it failed. */
+  async function readAgain(message: string) {
+    setChangeError(message)
     try {
       setFacts(await fetchFacts(Number(id)))
     } catch (reason) {
-      // Any other failure leaves the message about the payment, which already stands.
       if (reason instanceof SignedOutError) setSignedOut(true)
+      // After a failure its message already stands; after a success the page would be out of date.
+      else if (!message) setError(reason instanceof Error ? reason.message : 'Could not load this order.')
     }
   }
 
@@ -71,21 +76,28 @@ export function OrderDetails() {
   if (!facts) {
     return <section className="container"><div className="loading" role="status">Loading your order…</div></section>
   }
-  const { order, payment, tracking } = facts
+  const { order, payment, tracking, cancellation } = facts
   return (
     <section className="container page-top orders-page">
       <Link className="text-link" to="/orders">← Your orders</Link>
       <h1>{order.code}</h1>
       <p className="muted">Placed {formatTime(order.created_at)}</p>
       <p><strong>{order.status_display}</strong></p>
-      {payError && <div className="error" role="alert">{payError}</div>}
+      {changeError && <div className="error" role="alert">{changeError}</div>}
       {payment.payment_state === 'AWAITING_PAYMENT' && (
         <div className="order-row unpaid">
           <p>The mill starts packing once the payment arrives.</p>
-          <PayNow order={order} amount={payment.amount} onStart={() => setPayError('')} onFailed={paymentFailed} />
+          <PayNow order={order} amount={payment.amount} onStart={() => setChangeError('')} onFailed={readAgain} />
+          {payment.cash_on_delivery_amount && (
+            <PayInCash
+              orderId={order.id} amount={payment.cash_on_delivery_amount}
+              onStart={() => setChangeError('')} onDone={readAgain}
+            />
+          )}
         </div>
       )}
       <Steps order={order} />
+      {order.status === 'CANCELLED' && <CancelFacts cancellation={cancellation} />}
       <div className="order-cards">
         <Card title="Products">
           {order.items.map((item) => <ProductLine key={item.id} item={item} />)}
@@ -99,6 +111,22 @@ export function OrderDetails() {
         </Card>
         {(tracking.shipment || order.status !== 'CANCELLED') && (
           <Card title="Tracking"><Parcel shipment={tracking.shipment} /></Card>
+        )}
+        {cancellation.can_cancel && (
+          <Card title="Cancel this order">
+            <CancelOrder
+              orderId={order.id} cancellation={cancellation}
+              onStart={() => setChangeError('')} onDone={readAgain}
+            />
+          </Card>
+        )}
+        {(order.status === 'PACKED' || order.status === 'SHIPPED') && (
+          <Card title="Need to cancel?">
+            <p>
+              {`This order is ${order.status_display.toLowerCase()}, so it cannot be cancelled here. `}
+              {`To get help, contact the mill and give your order number ${order.code}.`}
+            </p>
+          </Card>
         )}
       </div>
     </section>
@@ -125,6 +153,20 @@ function Steps({ order }: { order: Order }) {
         </li>
       ))}
     </ol>
+  )
+}
+
+function CancelFacts({ cancellation }: { cancellation: OrderCancellation }) {
+  const { cancelled_text: who, cancelled_at: when, refund_state: state } = cancellation
+  return (
+    <div className="order-cancelled">
+      {when && <p>{`${who} on ${formatTime(when)}.`}</p>}
+      <p>
+        {state === 'NOTHING_TO_REFUND'
+          ? 'Nothing was paid online, so there is nothing to refund.'
+          : `Refund: ₹${cancellation.refund_amount} · ${cancellation.refund_state_display}`}
+      </p>
+    </div>
   )
 }
 

@@ -38,6 +38,12 @@ describe('openCheckout', () => {
     expect(Object.keys(options.prefill)).toEqual(['method'])
   })
 
+  it('fills the phone number in only when the server hands it over', async () => {
+    void openCheckout({ ...checkout, contact: '+919000000001' }, 'UPI', 'VAJ-1')
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledOnce())
+    expect(options.prefill).toEqual({ method: 'upi', contact: '+919000000001' })
+  })
+
   it('returns the proof when the payment succeeds', async () => {
     const result = openCheckout(checkout, 'UPI', 'VAJ-1')
     await vi.waitFor(() => expect(opened).toHaveBeenCalled())

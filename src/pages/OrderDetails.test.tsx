@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  fetchCertificate, fetchOrder, fetchOrderPayment, fetchTracking, getToken, SignedOutError,
-  type Certificate, type Order, type OrderPayment, type Tracking,
+  cancelOrder, fetchCancellation, fetchCertificate, fetchOrder, fetchOrderPayment, fetchTracking, getToken,
+  SignedOutError, switchToCash,
+  type Certificate, type Order, type OrderCancellation, type OrderPayment, type Tracking,
 } from '../api/client'
 import { payForOrder } from '../payments/payForOrder'
 import { OrderDetails } from './OrderDetails'
@@ -16,6 +17,9 @@ vi.mock('../api/client', async () => ({
   fetchOrderPayment: vi.fn(),
   fetchTracking: vi.fn(),
   fetchCertificate: vi.fn(),
+  fetchCancellation: vi.fn(),
+  cancelOrder: vi.fn(),
+  switchToCash: vi.fn(),
 }))
 vi.mock('../payments/payForOrder', () => ({ payForOrder: vi.fn() }))
 
@@ -38,6 +42,18 @@ const cash: OrderPayment = {
 const online: OrderPayment = {
   payment_state: 'PAID', payment_state_display: 'Paid', amount: '389.20', handling_fee: '0.00',
   paid_at: '2026-12-24T09:42:00Z', reference: 'pay_1', refunds: [],
+}
+const tooLate: OrderCancellation = {
+  can_cancel: false, reasons: [], refund_amount: '0.00', refund_state: null, refund_state_display: '',
+  cancelled_at: null, cancelled_text: '',
+}
+const canCancel: OrderCancellation = {
+  ...tooLate, can_cancel: true, refund_amount: '389.20',
+  reasons: [{ code: 'CHANGED_MIND', label: 'I changed my mind' }, { code: 'OTHER', label: 'Another reason' }],
+}
+const wasCancelled: OrderCancellation = {
+  ...tooLate, refund_amount: '389.20', refund_state: 'ON_ITS_WAY', refund_state_display: 'On its way',
+  cancelled_at: '2026-12-24T19:40:00Z', cancelled_text: 'Cancelled by you',
 }
 const tracking: Tracking = {
   order: 'VAJ-0007', status: 'SHIPPED', status_display: 'Shipped', placed_at: order.created_at, items: order.items,
@@ -73,6 +89,9 @@ beforeEach(() => {
   vi.mocked(fetchOrderPayment).mockReset().mockResolvedValue(cash)
   vi.mocked(fetchTracking).mockReset().mockResolvedValue(tracking)
   vi.mocked(fetchCertificate).mockReset().mockResolvedValue(certificate)
+  vi.mocked(fetchCancellation).mockReset().mockResolvedValue(tooLate)
+  vi.mocked(cancelOrder).mockReset().mockResolvedValue(undefined)
+  vi.mocked(switchToCash).mockReset().mockResolvedValue(undefined)
 })
 
 describe('<OrderDetails>', () => {
@@ -250,5 +269,134 @@ describe('<OrderDetails>', () => {
     host()
     expect(screen.getByRole('link', { name: 'Sign in with phone' })).toBeInTheDocument()
     expect(fetchOrder).not.toHaveBeenCalled()
+  })
+})
+
+describe('cancelling an order', () => {
+  const placed: Order = { ...order, status: 'PENDING', status_display: 'To pack', payment_method: 'UPI' }
+  const gone: Order = { ...placed, status: 'CANCELLED', status_display: 'Cancelled' }
+  const confirm = () => screen.getByRole('button', { name: 'Yes, cancel the order' })
+
+  beforeEach(() => {
+    vi.mocked(fetchOrder).mockResolvedValue(placed)
+    vi.mocked(fetchOrderPayment).mockResolvedValue(online)
+    vi.mocked(fetchCancellation).mockResolvedValue(canCancel)
+  })
+
+  it('shows the refund and wants a reason before it cancels, then shows how the refund goes', async () => {
+    const user = userEvent.setup()
+    host()
+    await user.click(await screen.findByRole('button', { name: 'Cancel order' }))
+    expect(screen.getByText('₹389.20 goes back to the way you paid.')).toBeInTheDocument()
+    expect(confirm()).toBeDisabled()
+    await user.click(screen.getByRole('radio', { name: 'I changed my mind' }))
+    expect(cancelOrder).not.toHaveBeenCalled()
+    vi.mocked(fetchOrder).mockResolvedValue(gone)
+    vi.mocked(fetchCancellation).mockResolvedValue(wasCancelled)
+    await user.click(confirm())
+    expect(await screen.findByText('Cancelled by you on 25 Dec 2026, 1:10 am.')).toBeInTheDocument()
+    expect(screen.getByText('Refund: ₹389.20 · On its way')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Cancel this order' })).not.toBeInTheDocument()
+    expect(vi.mocked(cancelOrder).mock.calls).toEqual([[7, 'CHANGED_MIND']])
+  })
+
+  it('says that nothing goes back when nothing was paid', async () => {
+    vi.mocked(fetchCancellation).mockResolvedValue({ ...canCancel, refund_amount: '0.00' })
+    host()
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Cancel order' }))
+    expect(screen.getByText('Nothing was paid online, so there is nothing to refund.')).toBeInTheDocument()
+  })
+
+  it('keeps the order when the customer changes their mind', async () => {
+    const user = userEvent.setup()
+    host()
+    await user.click(await screen.findByRole('button', { name: 'Cancel order' }))
+    await user.click(screen.getByRole('button', { name: 'Keep the order' }))
+    expect(screen.getByRole('button', { name: 'Cancel order' })).toBeInTheDocument()
+    expect(cancelOrder).not.toHaveBeenCalled()
+  })
+
+  it('shows why it was refused when the mill packed it meanwhile, and how to get help', async () => {
+    const user = userEvent.setup()
+    vi.mocked(cancelOrder).mockRejectedValue(new Error('This order is packed, so it can no longer be cancelled.'))
+    host()
+    await user.click(await screen.findByRole('button', { name: 'Cancel order' }))
+    await user.click(screen.getByRole('radio', { name: 'Another reason' }))
+    vi.mocked(fetchOrder).mockResolvedValue({ ...placed, status: 'PACKED', status_display: 'Packed' })
+    vi.mocked(fetchCancellation).mockResolvedValue(tooLate)
+    await user.click(confirm())
+    expect(await screen.findByRole('alert')).toHaveTextContent('This order is packed, so it can no longer be cancelled.')
+    expect(await screen.findByText(/contact the mill and give your order number VAJ-0007/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).not.toBeInTheDocument()
+  })
+
+  it('can be sent again after the answer was lost', async () => {
+    const user = userEvent.setup()
+    vi.mocked(cancelOrder).mockRejectedValueOnce(new Error('No connection.'))
+    host()
+    await user.click(await screen.findByRole('button', { name: 'Cancel order' }))
+    await user.click(screen.getByRole('radio', { name: 'Another reason' }))
+    await user.click(confirm())
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection.')
+    await waitFor(() => expect(confirm()).toBeEnabled())
+  })
+
+  it('never shows an order as live when it was cancelled but could not be read again', async () => {
+    const user = userEvent.setup()
+    host()
+    await user.click(await screen.findByRole('button', { name: 'Cancel order' }))
+    await user.click(screen.getByRole('radio', { name: 'Another reason' }))
+    vi.mocked(fetchOrder).mockRejectedValueOnce(new Error('Could not load the order.'))
+    await user.click(confirm())
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.queryByText('To pack')).not.toBeInTheDocument()
+  })
+
+  it('says nothing about who cancelled when that was not recorded', async () => {
+    vi.mocked(fetchOrder).mockResolvedValue(gone)
+    vi.mocked(fetchCancellation).mockResolvedValue({
+      ...tooLate, refund_state: 'NOTHING_TO_REFUND', refund_state_display: 'Nothing to refund', cancelled_text: 'Cancelled',
+    })
+    host()
+    expect(await screen.findByText('This order was cancelled.')).toBeInTheDocument()
+    expect(screen.getByText('Nothing was paid online, so there is nothing to refund.')).toBeInTheDocument()
+    expect(screen.queryByText(/ on /)).not.toBeInTheDocument()
+  })
+})
+
+describe('paying in cash after all', () => {
+  const unpaid: OrderPayment = {
+    ...online, payment_state: 'AWAITING_PAYMENT', payment_state_display: 'Not paid yet',
+    paid_at: null, reference: '', cash_on_delivery_amount: '414.20',
+  }
+
+  beforeEach(() => {
+    vi.mocked(fetchOrder).mockResolvedValue({ ...order, status: 'PENDING', payment_method: 'UPI' })
+    vi.mocked(fetchOrderPayment).mockResolvedValue(unpaid)
+  })
+
+  it('shows the price with its fee, switches, and stops asking for a payment', async () => {
+    host()
+    const button = await screen.findByRole('button', { name: 'Pay cash on delivery instead · ₹414.20' })
+    expect(screen.getByText('Includes the cash on delivery fee.')).toBeInTheDocument()
+    vi.mocked(fetchOrderPayment).mockResolvedValue(cash)
+    await userEvent.setup().click(button)
+    expect(await screen.findByText('To pay in cash on delivery')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Pay/ })).not.toBeInTheDocument()
+    expect(switchToCash).toHaveBeenCalledWith(7)
+  })
+
+  it('shows why it could not be switched', async () => {
+    vi.mocked(switchToCash).mockRejectedValue(new Error('This order is already paid.'))
+    host()
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Pay cash on delivery/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This order is already paid.')
+  })
+
+  it('is not offered when the server does not allow it', async () => {
+    vi.mocked(fetchOrderPayment).mockResolvedValue({ ...unpaid, cash_on_delivery_amount: null })
+    host()
+    expect(await screen.findByRole('button', { name: /Pay now/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /cash on delivery/ })).not.toBeInTheDocument()
   })
 })

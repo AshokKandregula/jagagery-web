@@ -1,6 +1,9 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fakeApi'
-import { cashOrder, cashPayment, cashRow, cashTracking, lateOrder, TEST_OTP, TEST_PHONE_DIGITS, unpaidRow } from './fixtures'
+import {
+  cancelledCancellation, cashOrder, cashPayment, cashRow, cashTracking, lateCancellation, lateOrder, latePayment,
+  TEST_OTP, TEST_PHONE_DIGITS, unpaidRow,
+} from './fixtures'
 import { snap } from './journey'
 
 // Past orders, from the account page to the details, at both sizes.
@@ -72,6 +75,10 @@ for (const size of [
         status: 200, body: { ...cashPayment, payment_state: 'NOT_PAID', payment_state_display: 'Not paid' },
       }))
       api.set(`GET ${details}tracking/`, () => ({ status: 200, body: { ...cashTracking, shipment: null } }))
+      api.set(`GET ${details}cancellation/`, () => ({
+        status: 200,
+        body: { ...cancelledCancellation, refund_state: 'NOTHING_TO_REFUND', cancelled_text: 'Cancelled by the mill' },
+      }))
       await page.goto(`/orders/${cashRow.id}`)
       await expect(page.getByText('This order was cancelled.')).toBeVisible()
       await snap(page, testInfo, `state-cancelled-${size.name}`)
@@ -85,6 +92,42 @@ for (const size of [
       await page.goto('/orders')
       await expect(page.getByRole('heading', { name: 'No orders yet.' })).toBeVisible()
       await snap(page, testInfo, `state-empty-${size.name}`)
+    })
+
+    test('a paid order is cancelled with a reason, and its refund is shown', async ({ page, api }, testInfo) => {
+      const path = `/api/orders/${unpaidRow.id}/`
+      const paid = { ...lateOrder, status_display: 'To pack', payment_due_at: null }
+      api.set(`GET ${path}`, () => ({ status: 200, body: paid }))
+      api.set(`GET ${path}payment/`, () => ({
+        status: 200,
+        body: { ...latePayment, payment_state: 'PAID', payment_state_display: 'Paid', cash_on_delivery_amount: null },
+      }))
+      api.set(`GET ${path}cancellation/`, () => ({ status: 200, body: { ...lateCancellation, refund_amount: '389.20' } }))
+      await signInFromOrders(page)
+      await page.goto(`/orders/${unpaidRow.id}`)
+      await page.getByRole('button', { name: 'Cancel order' }).click()
+      await expect(page.getByText('₹389.20 goes back to the way you paid.')).toBeVisible()
+      await page.getByRole('radio', { name: 'It takes too long' }).check()
+      expect(await noSidewaysScroll(page)).toBe(true)
+      await snap(page, testInfo, `cancel-reason-${size.name}`)
+
+      api.set(`GET ${path}`, () => ({ status: 200, body: { ...paid, status: 'CANCELLED', status_display: 'Cancelled' } }))
+      api.set(`GET ${path}cancellation/`, () => ({ status: 200, body: cancelledCancellation }))
+      await page.getByRole('button', { name: 'Yes, cancel the order' }).click()
+      await expect(page.getByText('Refund: ₹389.20 · On its way')).toBeVisible()
+      await snap(page, testInfo, `cancelled-${size.name}`)
+      expect(api.calls(`POST ${path}cancellation/`)).toEqual([{ reason: 'TOO_SLOW' }])
+    })
+
+    test('an unpaid order becomes cash on delivery', async ({ page, api }) => {
+      await signInFromOrders(page)
+      await page.goto(`/orders/${unpaidRow.id}`)
+      const inCash = page.getByRole('button', { name: 'Pay cash on delivery instead · ₹414.20' })
+      await expect(inCash).toBeVisible()
+      api.set(`GET /api/orders/${unpaidRow.id}/payment/`, () => ({ status: 200, body: cashPayment }))
+      await inCash.click()
+      await expect(page.getByText('To pay in cash on delivery')).toBeVisible()
+      await expect(page.getByRole('button', { name: /Pay/ })).toHaveCount(0)
     })
 
     test('the account page leads to the orders', async ({ page }, testInfo) => {

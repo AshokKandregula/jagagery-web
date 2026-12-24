@@ -1,4 +1,4 @@
-import type { Certificate, Customer, CurrentLot, Offer, Order, OrderHistoryRow, OrderPayment, Payment, PaymentProof, Product, Tracking } from '../src/api/client'
+import type { Certificate, Customer, CurrentLot, Offer, Order, OrderCancellation, OrderHistoryRow, OrderPayment, Payment, PaymentProof, Product, Tracking } from '../src/api/client'
 
 // Fake backend data. Every shape follows contract/openapi.yaml in the hub
 // (field names, types, decimal strings for money), including fields the
@@ -187,6 +187,24 @@ export const lateOrder: Order = { ...unpaidOrder, id: unpaidRow.id, code: unpaid
 export const latePayment: OrderPayment = {
   payment_state: 'AWAITING_PAYMENT', payment_state_display: 'Not paid yet',
   amount: '389.20', handling_fee: '0.00', paid_at: null, reference: '', refunds: [],
+  cash_on_delivery_amount: '414.20',
+}
+// OrderCancellation: of an unpaid order, of one already shipped, and after a cancel.
+export const lateCancellation: OrderCancellation = {
+  can_cancel: true, refund_amount: '0.00', refund_state: null, refund_state_display: '',
+  cancelled_at: null, cancelled_text: '',
+  reasons: [
+    { code: 'CHANGED_MIND', label: 'I changed my mind' },
+    { code: 'ORDERED_BY_MISTAKE', label: 'I ordered by mistake' },
+    { code: 'WRONG_DETAILS', label: 'The address or phone number is wrong' },
+    { code: 'TOO_SLOW', label: 'It takes too long' },
+    { code: 'OTHER', label: 'Another reason' },
+  ],
+}
+export const shippedCancellation: OrderCancellation = { ...lateCancellation, can_cancel: false, reasons: [] }
+export const cancelledCancellation: OrderCancellation = {
+  ...shippedCancellation, refund_amount: '389.20', refund_state: 'ON_ITS_WAY', refund_state_display: 'On its way',
+  cancelled_at: '2026-12-04T10:00:00+05:30', cancelled_text: 'Cancelled by you',
 }
 export const cashOrder: Order = {
   ...placedOrder, id: cashRow.id, code: cashRow.code, status: 'SHIPPED', status_display: 'Shipped',
