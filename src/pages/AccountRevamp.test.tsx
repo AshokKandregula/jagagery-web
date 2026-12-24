@@ -123,6 +123,7 @@ describe('signing in with a code', () => {
     await askForCode()
     type('Code', '123456')
     await pass(30_000)
+    screen.getByRole('button', { name: 'Resend code' }).focus()
     await click('Resend code')
     expect(screen.getByRole('textbox', { name: 'Code' })).toHaveValue('')
     expect(screen.getByRole('textbox', { name: 'Code' })).toHaveFocus()
