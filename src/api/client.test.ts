@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearToken, confirmPayment, ConnectionError, createOrder, fetchMe, fetchOffers, fetchOrder, fetchPaymentOptions,
-  OrderNotPayableError, requestOtp, setToken, SignedOutError, SignInLimitError, signOut, startPayment, verifyOtp,
+  getToken,  OrderNotPayableError, requestOtp, setToken, SignedOutError, SignInLimitError, signOut, startPayment, verifyOtp,
 } from './client'
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -41,6 +41,20 @@ describe('customer client', () => {
     expect(refusal).toMatchObject({ message: 'Too many codes for this number.', retryAfter: 1800 })
   })
 
+  it('requestOtp has its own words for a 429 that is not from the shop', async () => {
+    const notJson = { ok: false, status: 429, json: async () => { throw new SyntaxError('<html>') } }
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(notJson as unknown as Response)
+    await expect(requestOtp('+919845022319')).rejects.toMatchObject({
+      message: 'Could not send the code. Please try again later.', retryAfter: 30,
+    })
+  })
+
+  it('verifyOtp passes on why the server refused the code', async () => {
+    const detail = 'That code is not right. You have 3 tries left.'
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(400, { detail }))
+    await expect(verifyOtp('+919845022319', '123456', true, false)).rejects.toThrow(detail)
+  })
+
   it('requestOtp says so when codes cannot be sent, or the shop cannot be reached', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
     fetchMock.mockResolvedValue(jsonResponse(503, { detail: 'We cannot send sign-in codes right now.' }))
@@ -56,6 +70,13 @@ describe('customer client', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect([url, init?.method]).toEqual(['/api/auth/sign-out/', 'POST'])
     expect((init?.headers as Record<string, string>).Authorization).toBe('Token tok-123')
+  })
+
+  it('signOut forgets the session here before the server answers', () => {
+    setToken('tok-123')
+    vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}))
+    void signOut()
+    expect(getToken()).toBeNull()
   })
 
   it('signOut accepts a session that had already ended, and nothing else', async () => {

@@ -81,6 +81,7 @@ describe('signing in with a code', () => {
     expect(screen.getByRole('button', { name: 'New code in 1:30' })).toBeDisabled()
     // The limit is for that number, so another number can try.
     type('Phone number', '9000000002')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send secure code' })).toBeEnabled()
   })
 
@@ -90,9 +91,18 @@ describe('signing in with a code', () => {
     expect(requestOtp).not.toHaveBeenCalled()
   })
 
-  it('takes a pasted number with its country code', async () => {
-    await askForCode('+91 90000-00001')
+  it('takes a number typed with its country code', async () => {
+    await askForCode('+919000000001')
     expect(requestOtp).toHaveBeenCalledWith('+919000000001')
+  })
+
+  it('goes back to a code that still works when no new one can be sent', async () => {
+    await askForCode()
+    await click('Use another number')
+    vi.mocked(requestOtp).mockRejectedValue(new SignInLimitError('Too many codes for this number.', 90))
+    await click('Send secure code')
+    expect(screen.getByRole('alert')).toHaveTextContent('Too many codes for this number.')
+    expect(screen.getByRole('textbox', { name: 'Code' })).toBeInTheDocument()
   })
 
   it.each([
@@ -115,6 +125,7 @@ describe('signing in with a code', () => {
     await pass(30_000)
     await click('Resend code')
     expect(screen.getByRole('textbox', { name: 'Code' })).toHaveValue('')
+    expect(screen.getByRole('textbox', { name: 'Code' })).toHaveFocus()
   })
 
   it('keeps the session and goes to checkout', async () => {
@@ -148,7 +159,7 @@ describe('a signed-in customer', () => {
     await click('Sign out')
     expect(getToken()).toBeNull()
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'You are signed out on this device, but we could not reach the shop to end the session there.',
+      'You are signed out on this device, but the shop did not confirm that the session has ended.',
     )
   })
 

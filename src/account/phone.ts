@@ -1,12 +1,10 @@
 /** The server's own words for a number it refuses. */
 export const PHONE_MESSAGE = 'Enter a 10-digit Indian mobile number.'
 
-/** The ten digits after +91, however the number was typed or pasted. */
-export function nationalDigits(typed: string): string {
-  const digits = typed.replace(/\D/g, '').replace(/^0+/, '')
-  return (digits.length === 12 ? digits.replace(/^91/, '') : digits).slice(0, 10)
-}
+const INDIAN_MOBILE = /^(?:\+91|91|0)?([6-9][0-9]{9})$/
 
-export function isIndianMobile(digits: string): boolean {
-  return /^[6-9]\d{9}$/.test(digits)
+/** `+91` and ten digits, however the number was typed; null when it is no Indian mobile number. */
+export function indianMobile(typed: string): string | null {
+  const digits = INDIAN_MOBILE.exec(typed.replace(/[\s-]/g, ''))?.[1]
+  return digits ? `+91${digits}` : null
 }

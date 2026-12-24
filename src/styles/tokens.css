@@ -304,7 +304,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .phone-input span { padding-left: 12px; }
 .phone-input input { border: 0; }
 .otp-input { font: 28px/1 var(--serif) !important; letter-spacing: .35em; text-align: center; }
-.signin-form .btn:disabled { opacity: .55; cursor: not-allowed; }
+.signin-form .btn:disabled, .account-page .btn:disabled { background: var(--line); color: var(--ink-soft); cursor: not-allowed; }
 .resend { align-self: flex-start; }
 .resend:disabled { color: var(--ink-soft); cursor: not-allowed; }
 .consent { padding: 13px; border: 1px solid var(--line); background: var(--cream-card); }

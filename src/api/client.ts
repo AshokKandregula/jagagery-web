@@ -138,6 +138,7 @@ export class SignInLimitError extends Error {
 export class SignedOutError extends Error {}
 
 const RESEND_WAIT_SECONDS = 30   // for a server that does not say it
+const SIGN_OUT_PATIENCE_MS = 10_000
 
 /** Sends a code; resolves to the seconds until another one can be asked for. */
 export async function requestOtp(phone: string): Promise<number> {
@@ -147,8 +148,11 @@ export async function requestOtp(phone: string): Promise<number> {
     body: JSON.stringify({ phone }),
   })
   if (res.status === 429) {
-    const limit: { detail: string; retry_after: number } = await res.json()
-    throw new SignInLimitError(limit.detail, limit.retry_after)
+    // A proxy in front of the shop can answer 429 too, without our JSON.
+    const limit: { detail?: string; retry_after?: number } = await res.json().catch(() => ({}))
+    throw new SignInLimitError(
+      limit.detail ?? 'Could not send the code. Please try again later.', limit.retry_after ?? RESEND_WAIT_SECONDS,
+    )
   }
   if (!res.ok) throw new Error(await detailOf(res, 'Could not send the code.'))
   const sent: { resend_in?: number } = await res.json()
@@ -181,9 +185,13 @@ export async function fetchMe(): Promise<Customer> {
   return res.json()
 }
 
-/** Ends the session on the server. The caller forgets the token. */
+/** Forgets the session here at once, and ends it on the server. Throws when the server did not confirm that. */
 export async function signOut(): Promise<void> {
-  const res = await reach('/api/auth/sign-out/', { method: 'POST', headers: authHeaders() })
+  const headers = authHeaders()
+  clearToken()
+  const res = await reach('/api/auth/sign-out/', {
+    method: 'POST', headers, signal: AbortSignal.timeout(SIGN_OUT_PATIENCE_MS),
+  })
   if (!res.ok && res.status !== 401) throw new Error(await detailOf(res, 'Could not sign out.'))
 }
 

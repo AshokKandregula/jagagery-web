@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { isIndianMobile, nationalDigits, PHONE_MESSAGE } from '../account/phone'
+import { indianMobile, PHONE_MESSAGE } from '../account/phone'
 import {
   clearToken, fetchMe, getToken, requestOtp, setToken, SignedOutError, SignInLimitError, signOut, verifyOtp,
   type Customer,
@@ -22,7 +22,7 @@ export function AccountRevamp() {
 const wordsOf = (reason: unknown, fallback: string) => (reason instanceof Error ? reason.message : fallback)
 
 /** 75 -> "1:15" */
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+const waitLabel = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
 /** Seconds left, read from the clock each time: a sleeping tab must not stop the count. */
 function useSecondsLeft(): [number, (seconds: number) => void] {
@@ -46,27 +46,30 @@ function SignIn({ notice }: { notice: string }) {
   const navigate = useNavigate()
   const codeRef = useRef<HTMLInputElement>(null)
   const [phase, setPhase] = useState<'phone' | 'code'>('phone')
-  const [digits, setDigits] = useState('')
+  const [typedPhone, setTypedPhone] = useState('')
+  const [sentTo, setSentTo] = useState('')
   const [code, setCode] = useState('')
   const [consent, setConsent] = useState(false)
   const [marketing, setMarketing] = useState(false)
   const [error, setError] = useState(notice)
   const [busy, setBusy] = useState(false)
   const [secondsLeft, waitFor] = useSecondsLeft()
-  const phone = `+91${digits}`
 
+  // After every message, not only the first: the field was emptied and the button is disabled.
   useEffect(() => {
-    if (phase === 'code') codeRef.current?.focus()
-  }, [phase])
+    if (phase === 'code' && !busy) codeRef.current?.focus()
+  }, [phase, busy])
 
   function changePhone(typed: string) {
-    setDigits(nationalDigits(typed))
+    setTypedPhone(typed)
+    setError('')
     waitFor(0)
   }
 
   async function send(event?: FormEvent) {
     event?.preventDefault()
-    if (!isIndianMobile(digits)) {
+    const phone = indianMobile(typedPhone)
+    if (!phone) {
       setError(PHONE_MESSAGE)
       return
     }
@@ -74,10 +77,15 @@ function SignIn({ notice }: { notice: string }) {
     setError('')
     try {
       waitFor(await requestOtp(phone))
+      setSentTo(phone)
       setCode('')
       setPhase('code')
     } catch (reason) {
-      if (reason instanceof SignInLimitError) waitFor(reason.retryAfter)
+      if (reason instanceof SignInLimitError) {
+        waitFor(reason.retryAfter)
+        // The code that was sent before the limit still works.
+        if (phone === sentTo) setPhase('code')
+      }
       setError(wordsOf(reason, 'Could not send the code.'))
     } finally {
       setBusy(false)
@@ -89,7 +97,7 @@ function SignIn({ notice }: { notice: string }) {
     setBusy(true)
     setError('')
     try {
-      const { token } = await verifyOtp(phone, code, consent, marketing)
+      const { token } = await verifyOtp(sentTo, code, consent, marketing)
       setToken(token)
       navigate('/checkout')
     } catch (reason) {
@@ -106,7 +114,7 @@ function SignIn({ notice }: { notice: string }) {
     waitFor(0)
   }
 
-  const sendLabel = secondsLeft ? `New code in ${clock(secondsLeft)}` : 'Send secure code'
+  const sendLabel = secondsLeft ? `New code in ${waitLabel(secondsLeft)}` : 'Send secure code'
   return (
     <section className="signin-page">
       <div className="signin-story">
@@ -122,7 +130,7 @@ function SignIn({ notice }: { notice: string }) {
       <div className="signin-form">
         <span className="brand-mark">VAJ</span>
         <h2>{phase === 'phone' ? 'Sign in with your phone' : 'Check your messages'}</h2>
-        <p>{phase === 'phone' ? 'We’ll text a one-time six-digit code.' : `Code sent to ${phone}`}</p>
+        <p>{phase === 'phone' ? 'We’ll text a one-time six-digit code.' : `Code sent to ${sentTo}`}</p>
         {error && <div className="error" role="alert">{error}</div>}
         {phase === 'phone' ? (
           <form onSubmit={send} className="stack">
@@ -132,11 +140,11 @@ function SignIn({ notice }: { notice: string }) {
                 <span>+91</span>
                 <input
                   aria-label="Phone number" inputMode="tel" autoComplete="tel-national" placeholder="98450 22319"
-                  value={digits} onChange={(e) => changePhone(e.target.value)}
+                  value={typedPhone} onChange={(e) => changePhone(e.target.value)}
                 />
               </div>
             </label>
-            <button className="btn" disabled={busy || digits.length < 10 || secondsLeft > 0}>
+            <button className="btn" disabled={busy || typedPhone.trim().length < 10 || secondsLeft > 0}>
               {busy ? 'Sending…' : sendLabel}
             </button>
           </form>
@@ -152,7 +160,7 @@ function SignIn({ notice }: { notice: string }) {
             <button
               className="text-link resend" type="button" disabled={secondsLeft > 0 || busy} onClick={() => send()}
             >
-              {secondsLeft ? `Resend in ${clock(secondsLeft)}` : 'Resend code'}
+              {secondsLeft ? `Resend in ${waitLabel(secondsLeft)}` : 'Resend code'}
             </button>
             <label className="check consent">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
@@ -204,25 +212,27 @@ function SignedIn({ onSignedOut }: { onSignedOut: (reason: string) => void }) {
       await signOut()
       onSignedOut('')
     } catch {
-      onSignedOut('You are signed out on this device, but we could not reach the shop to end the session there.')
+      onSignedOut('You are signed out on this device, but the shop did not confirm that the session has ended.')
     }
   }
 
   return (
-    <section className="container form-narrow page-top">
+    <section className="container form-narrow page-top account-page">
       <span className="eyebrow">Your account</span>
       <h1>You are signed in</h1>
       {error ? (
-        <div className="error" role="alert">
-          {error}{' '}
-          <button className="text-link" type="button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
-        </div>
+        <div className="error" role="alert">{error}</div>
       ) : (
         <p>{customer ? customer.phone : 'Loading your account…'}</p>
       )}
-      <button className="btn" type="button" disabled={busy} onClick={leave}>
-        {busy ? 'Signing out…' : 'Sign out'}
-      </button>
+      <div className="button-row">
+        {error && (
+          <button className="btn" type="button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+        )}
+        <button className="btn ghost" type="button" disabled={busy} onClick={leave}>
+          {busy ? 'Signing out…' : 'Sign out'}
+        </button>
+      </div>
     </section>
   )
 }
