@@ -115,15 +115,20 @@ export function ProductDetailRevamp() {
       <div role="tablist" aria-label="Product proof"><button role="tab" aria-selected={tab === 'story'} onClick={() => setTab('story')}>What it is</button><button role="tab" aria-selected={tab === 'nutrition'} onClick={() => setTab('nutrition')}>Nutrition</button><button role="tab" aria-selected={tab === 'traceability'} onClick={() => setTab('traceability')}>Traceability</button></div>
       {tab === 'story' && <div className="tab-panel"><h2>Catalog description</h2><p>{product.description}</p></div>}
       {tab === 'nutrition' && <div className="tab-panel nutrition-chips">
-        {Object.entries(product.nutrition).map(([key, value]) => <div key={key}><strong>{String(value)}</strong><span>{key.replace(/_/g, ' ')}</span></div>)}
+        {nutritionFacts(product).map(([key, value]) => <div key={key}><strong>{String(value)}</strong><span>{key.replace(/_/g, ' ')}</span></div>)}
         {lot?.moisture_pct && <div><strong>{lot.moisture_pct}%</strong><span>Lot moisture</span></div>}
-        {Object.keys(product.nutrition).length === 0 && !lot?.moisture_pct && <p>No nutrition values have been published yet.</p>}
+        {nutritionFacts(product).length === 0 && !lot?.moisture_pct && <p>No nutrition values have been published yet.</p>}
       </div>}
       {tab === 'traceability' && (lot ? <div className="tab-panel trace-grid" aria-label={`Proof for lot ${lot.code}`}>
         {traceSteps(lot).map(([title, detail], index) => <div key={title}><span>{`0${index + 1}`}</span><strong>{title}</strong><small>{detail}</small></div>)}
       </div> : <div className="tab-panel state-panel"><h2>No sellable lot for this pack.</h2><p>Lot provenance will appear after current stock is allocated.</p></div>)}
     </div>
   </section>
+}
+
+/** Sulphur and moisture are lab results of a lot, so a product's own record cannot claim them. */
+function nutritionFacts(product: Product) {
+  return Object.entries(product.nutrition).filter(([key]) => !/sul(ph|f)ur|moisture/i.test(key))
 }
 
 /** What is known about a lot, in order. A step without data is left out. */
