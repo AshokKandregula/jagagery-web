@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   fetchCertificate, fetchOrder, fetchOrderPayment, fetchTracking, getToken, SignedOutError,
@@ -54,10 +54,12 @@ const certificate: Certificate = {
   fssai_licence: '00000000000000', production_log: [],
 }
 
+const AccountStub = () => <p>{JSON.stringify(useLocation().state)}</p>
 const host = () => render(
   <MemoryRouter initialEntries={['/orders/7']}>
     <Routes>
       <Route path="/orders/:id" element={<OrderDetails />} />
+      <Route path="/account" element={<AccountStub />} />
       <Route path="/order/:id" element={<p>Thank-you page</p>} />
     </Routes>
   </MemoryRouter>,
@@ -154,12 +156,19 @@ describe('<OrderDetails>', () => {
     const user = userEvent.setup()
     vi.mocked(fetchCertificate).mockRejectedValueOnce(new Error('This lot has no cleared certificate.'))
     host()
-    await user.click(await screen.findByRole('button', { name: 'See certificate of lot AJ-1' }))
+    await user.click(await screen.findByRole('button', { name: 'Certificate of lot AJ-1' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('This lot has no cleared certificate.')
-    await user.click(screen.getByRole('button', { name: 'See certificate of lot AJ-1' }))
-    expect(await screen.findByText('Test Mill')).toBeInTheDocument()
-    expect(screen.getByText('6.5%')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Certificate of lot AJ-1' }))
+    await screen.findByText('Test Mill')
+    expect(screen.getAllByRole('term').slice(0, 7).map((term) => `${term.textContent} ${term.nextSibling?.textContent}`))
+      .toEqual([
+        'Pressed 1 Dec 2026', 'Best before 1 Jun 2027', 'Mill Test Mill', 'Farms Test farms',
+        'Sulphur Not detected', 'Moisture 6.5%', 'Lab Test Lab',
+      ])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(fetchCertificate).toHaveBeenLastCalledWith('AJ-1')
+    await user.click(screen.getByRole('button', { name: 'Certificate of lot AJ-1', expanded: true }))
+    expect(screen.queryByText('Test Mill')).not.toBeInTheDocument()
   })
 
   it('offers payment for an unpaid order and then opens its page', async () => {
@@ -172,17 +181,35 @@ describe('<OrderDetails>', () => {
     host()
     await user.click(await screen.findByRole('button', { name: 'Pay now · ₹389.20' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('The payment was not finished.')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pay now · ₹389.20' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Pay now · ₹389.20' }))
     expect(await screen.findByText('Thank-you page')).toBeInTheDocument()
   })
 
+  it('stops offering payment when its time ran out meanwhile, and keeps the message', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchOrderPayment)
+      .mockResolvedValueOnce({ ...online, payment_state: 'AWAITING_PAYMENT', payment_state_display: 'Not paid yet' })
+      .mockResolvedValueOnce({
+        ...online, payment_state: 'PAYMENT_EXPIRED', payment_state_display: 'The time to pay has passed',
+      })
+    vi.mocked(payForOrder).mockRejectedValue(new Error('This order can no longer be paid.'))
+    host()
+    await user.click(await screen.findByRole('button', { name: /Pay now/ }))
+    expect(await screen.findByText('The time to pay has passed')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('This order can no longer be paid.')
+    expect(screen.queryByRole('button', { name: /Pay now/ })).not.toBeInTheDocument()
+  })
+
   it('shows no steps and no payment for a cancelled order', async () => {
     vi.mocked(fetchOrder).mockResolvedValue({ ...order, status: 'CANCELLED', status_display: 'Cancelled' })
+    vi.mocked(fetchTracking).mockResolvedValue({ ...tracking, shipment: null })
     vi.mocked(fetchOrderPayment).mockResolvedValue({
       ...cash, payment_state: 'NOT_PAID', payment_state_display: 'Not paid',
     })
     host()
     expect(await screen.findByText('This order was cancelled.')).toBeInTheDocument()
+    expect(screen.queryByText(/Tracking begins/)).not.toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Steps of this order' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Pay now/ })).not.toBeInTheDocument()
   })
@@ -200,7 +227,8 @@ describe('<OrderDetails>', () => {
   it('asks for a sign-in when there is none or it is no longer valid', async () => {
     vi.mocked(fetchTracking).mockRejectedValue(new SignedOutError('Please sign in to see your orders.'))
     const { unmount } = host()
-    expect(await screen.findByRole('link', { name: 'Sign in with phone' })).toBeInTheDocument()
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Sign in with phone' }))
+    expect(screen.getByText('{"next":"/orders/7"}')).toBeInTheDocument()
     unmount()
     vi.mocked(getToken).mockReturnValue(null)
     vi.mocked(fetchOrder).mockClear()

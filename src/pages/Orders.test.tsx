@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -70,6 +70,38 @@ describe('<Orders>', () => {
     expect(await screen.findByText('Thank-you page')).toBeInTheDocument()
   })
 
+  it('takes one payment however often the button is pressed', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchOrderHistory).mockResolvedValue({ results: [unpaid], next_before: null })
+    vi.mocked(payForOrder).mockReturnValue(new Promise(() => {}))
+    host()
+    await user.click(await screen.findByRole('button', { name: /Pay now/ }))
+    const waiting = screen.getByRole('button', { name: 'Waiting for the payment…' })
+    await user.click(waiting)
+    expect(waiting).toBeDisabled()
+    expect(payForOrder).toHaveBeenCalledOnce()
+  })
+
+  it('stops asking for money that a bank holds after a try, and keeps the message', async () => {
+    const user = userEvent.setup()
+    vi.mocked(payForOrder).mockRejectedValue(new Error('Your bank has not confirmed this payment yet.'))
+    vi.mocked(fetchOrderHistory)
+      .mockResolvedValueOnce({ results: [unpaid, paid], next_before: null })
+      .mockResolvedValueOnce({
+        results: [{
+          ...unpaid, payment_state: 'CHECKING_PAYMENT', payment_state_display: 'Your payment is being checked',
+        }, paid],
+        next_before: null,
+      })
+    host()
+    await user.click(await screen.findByRole('button', { name: /Pay now/ }))
+    expect(await screen.findByText('Your payment is being checked')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Your bank has not confirmed this payment yet.')
+    expect(screen.queryByRole('button', { name: /Pay now/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('article')).toHaveLength(2)
+    expect(fetchOrderHistory).toHaveBeenLastCalledWith(9)
+  })
+
   it('says why a payment did not work and can try again', async () => {
     const user = userEvent.setup()
     vi.mocked(fetchOrderHistory).mockResolvedValue({ results: [unpaid], next_before: null })
@@ -77,7 +109,7 @@ describe('<Orders>', () => {
     host()
     await user.click(await screen.findByRole('button', { name: /Pay now/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent('The payment was not finished.')
-    expect(screen.getByRole('button', { name: /Pay now/ })).toBeEnabled()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Pay now/ })).toBeEnabled())
   })
 
   it.each(['CHECKING_PAYMENT', 'PAYMENT_EXPIRED', 'NOT_PAID', 'DUE_ON_DELIVERY'] as const)(
@@ -101,6 +133,17 @@ describe('<Orders>', () => {
     expect(screen.getAllByRole('article').map((order) => order.getAttribute('aria-label')))
       .toEqual(['VAJ-0008', 'VAJ-0007'])
     expect(screen.queryByRole('button', { name: 'Show older orders' })).not.toBeInTheDocument()
+  })
+
+  it('asks for a page once however often the button is pressed', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchOrderHistory)
+      .mockResolvedValueOnce({ results: [unpaid], next_before: 8 })
+      .mockReturnValueOnce(new Promise(() => {}))
+    host()
+    await user.click(await screen.findByRole('button', { name: 'Show older orders' }))
+    await user.click(screen.getByRole('button', { name: 'Loading…' }))
+    expect(fetchOrderHistory).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the orders it has when older ones fail to load, and tries again', async () => {

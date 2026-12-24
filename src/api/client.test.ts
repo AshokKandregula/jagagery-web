@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearToken, confirmPayment, createOrder, fetchOffers, fetchOrder, fetchOrderHistory, fetchOrderPayment, fetchPaymentOptions, OrderNotPayableError, requestOtp, setToken, SignedOutError, startPayment, verifyOtp } from './client'
+import { clearToken, confirmPayment, createOrder, fetchOffers, fetchOrder, fetchOrderHistory, fetchOrderPayment, fetchPaymentOptions, fetchTracking, getToken, OrderNotPayableError, requestOtp, setToken, SignedOutError, startPayment, verifyOtp } from './client'
 
 function jsonResponse(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
@@ -133,7 +133,11 @@ describe('offers client', () => {
 
   it('tells a lost sign-in from an order that is not theirs', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(401, { detail: 'Invalid token.' }))
-    await expect(fetchOrderPayment(7)).rejects.toBeInstanceOf(SignedOutError)
+    for (const read of [fetchOrderPayment, fetchOrder, fetchTracking, () => fetchOrderHistory()]) {
+      setToken('expired')
+      await expect(read(7)).rejects.toBeInstanceOf(SignedOutError)
+      expect(getToken()).toBeNull()
+    }
     fetchMock.mockResolvedValue(jsonResponse(404, { detail: 'Order not found.' }))
     await expect(fetchOrderPayment(7)).rejects.toThrow('Order not found.')
   })

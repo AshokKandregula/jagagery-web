@@ -36,12 +36,18 @@ export function Orders() {
     return () => { cancelled = true }
   }, [load, signedOut])
 
+  const update = (fresh: OrderHistoryRow) => setOrders((shown) => (
+    shown && shown.map((order) => (order.id === fresh.id ? fresh : order))
+  ))
+
   if (signedOut) return <OrdersSignIn next="/orders" />
   if (!orders && error) {
     return (
-      <section className="container page-top state-panel orders-page">
-        <p role="alert">{error}</p>
-        <button className="btn ghost" type="button" onClick={() => load(undefined, () => true)}>Try again</button>
+      <section className="container page-top orders-page">
+        <div className="state-panel">
+          <p role="alert">{error}</p>
+          <button className="btn ghost" type="button" onClick={() => load(undefined, () => true)}>Try again</button>
+        </div>
       </section>
     )
   }
@@ -50,10 +56,12 @@ export function Orders() {
   }
   if (orders.length === 0) {
     return (
-      <section className="container empty-state page-top orders-page">
-        <h1>No orders yet.</h1>
-        <p>Your orders, their parcels and their certificates will be here.</p>
-        <Link to="/shop" className="btn">Shop this harvest</Link>
+      <section className="container page-top orders-page">
+        <div className="state-panel">
+          <h1>No orders yet.</h1>
+          <p>Your orders, their parcels and their certificates will be here.</p>
+          <Link to="/shop" className="btn">Shop this harvest</Link>
+        </div>
       </section>
     )
   }
@@ -61,7 +69,7 @@ export function Orders() {
     <section className="container page-top orders-page">
       <h1>Your orders</h1>
       <div className="order-list">
-        {orders.map((order) => <OrderRow key={order.id} order={order} />)}
+        {orders.map((order) => <OrderRow key={order.id} order={order} onUpdate={update} />)}
       </div>
       {error && <div className="error" role="alert">{error}</div>}
       {nextBefore !== null && (
@@ -73,7 +81,24 @@ export function Orders() {
   )
 }
 
-function OrderRow({ order }: { order: OrderHistoryRow }) {
+interface OrderRowProps {
+  order: OrderHistoryRow
+  onUpdate: (fresh: OrderHistoryRow) => void
+}
+
+function OrderRow({ order, onUpdate }: OrderRowProps) {
+  const [payError, setPayError] = useState('')
+
+  async function paymentFailed(message: string) {
+    setPayError(message)
+    try {
+      // The page that starts just above this order begins with it.
+      const { results } = await fetchOrderHistory(order.id + 1)
+      const fresh = results.find((row) => row.id === order.id)
+      if (fresh) onUpdate(fresh)
+    } catch { /* the message above already stands */ }
+  }
+
   const isUnpaid = order.payment_state === 'AWAITING_PAYMENT'
   return (
     <article className={isUnpaid ? 'order-row unpaid' : 'order-row'} aria-label={order.code}>
@@ -94,7 +119,8 @@ function OrderRow({ order }: { order: OrderHistoryRow }) {
         <strong>₹{order.amount}</strong>
         <span>{order.status_display}</span>
         <span className="muted">{order.payment_state_display}</span>
-        {isUnpaid && <PayNow order={order} amount={order.amount} />}
+        {payError && <div className="error" role="alert">{payError}</div>}
+        {isUnpaid && <PayNow order={order} amount={order.amount} onFailed={paymentFailed} />}
       </div>
     </article>
   )

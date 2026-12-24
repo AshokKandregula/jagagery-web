@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fakeApi'
-import { cashRow, TEST_OTP, TEST_PHONE_DIGITS, unpaidRow } from './fixtures'
+import { cashOrder, cashPayment, cashRow, cashTracking, lateOrder, TEST_OTP, TEST_PHONE_DIGITS, unpaidRow } from './fixtures'
 import { snap } from './journey'
 
 // Past orders, from the account page to the details, at both sizes.
@@ -39,7 +39,7 @@ for (const size of [
       await cash.getByRole('link', { name: `Details of order ${cashRow.code}` }).click()
       await expect(page.getByRole('region', { name: 'Price' })).toContainText('Cash on delivery fee₹25.00')
       await expect(page.getByRole('region', { name: 'Price' })).toContainText('Total₹414.20')
-      await page.getByRole('button', { name: /See certificate/ }).click()
+      await page.getByRole('button', { name: /Certificate of lot/ }).click()
       await expect(page.getByText('Test Mill, Anakapalli')).toBeVisible()
       expect(await noSidewaysScroll(page)).toBe(true)
       await snap(page, testInfo, `order-details-${size.name}`)
@@ -47,10 +47,44 @@ for (const size of [
 
     test('an unpaid order is paid from the list', async ({ page, api }) => {
       await signInFromOrders(page)
-      api.set(`GET /api/orders/${unpaidRow.id}/`, () => ({ status: 200, body: { ...cashRow, items: [], reserved_kg: '1.00', discount: '0.00', shipping: '49.00', tax: '16.20', total: '389.20' } }))
+      api.set(`GET /api/orders/${unpaidRow.id}/`, () => ({ status: 200, body: { ...lateOrder, payment_due_at: null } }))
       await page.getByRole('button', { name: 'Pay now · ₹389.20' }).click()
       await expect(page.getByText('Order confirmed')).toBeVisible()
+      await expect(page.getByRole('heading', { name: unpaidRow.code })).toBeVisible()
       expect(api.calls('POST /api/payments/')).toEqual([{ order: unpaidRow.id }])
+    })
+
+    test('every other state has its own face', async ({ page, api }, testInfo) => {
+      await page.goto('/orders')
+      await expect(page.getByRole('heading', { name: 'Sign in to see your orders.' })).toBeVisible()
+      await snap(page, testInfo, `state-signed-out-${size.name}`)
+      await signInFromOrders(page)
+
+      await page.getByRole('link', { name: `Details of order ${unpaidRow.code}` }).click()
+      await expect(page.getByRole('button', { name: 'Pay now · ₹389.20' })).toBeVisible()
+      await snap(page, testInfo, `state-unpaid-${size.name}`)
+
+      const details = `/api/orders/${cashRow.id}/`
+      api.set(`GET ${details}`, () => ({
+        status: 200, body: { ...cashOrder, status: 'CANCELLED', status_display: 'Cancelled' },
+      }))
+      api.set(`GET ${details}payment/`, () => ({
+        status: 200, body: { ...cashPayment, payment_state: 'NOT_PAID', payment_state_display: 'Not paid' },
+      }))
+      api.set(`GET ${details}tracking/`, () => ({ status: 200, body: { ...cashTracking, shipment: null } }))
+      await page.goto(`/orders/${cashRow.id}`)
+      await expect(page.getByText('This order was cancelled.')).toBeVisible()
+      await snap(page, testInfo, `state-cancelled-${size.name}`)
+
+      api.set(`GET ${details}`, () => ({ status: 404, body: { detail: 'Order not found.' } }))
+      await page.reload()
+      await expect(page.getByRole('alert')).toBeVisible()
+      await snap(page, testInfo, `state-failed-${size.name}`)
+
+      api.set('GET /api/order-history/', () => ({ status: 200, body: { results: [], next_before: null } }))
+      await page.goto('/orders')
+      await expect(page.getByRole('heading', { name: 'No orders yet.' })).toBeVisible()
+      await snap(page, testInfo, `state-empty-${size.name}`)
     })
 
     test('the account page leads to the orders', async ({ page }, testInfo) => {

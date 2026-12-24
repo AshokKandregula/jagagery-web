@@ -183,6 +183,11 @@ export const cashRow: OrderHistoryRow = {
     },
   ],
 }
+export const lateOrder: Order = { ...unpaidOrder, id: unpaidRow.id, code: unpaidRow.code, created_at: unpaidRow.created_at }
+export const latePayment: OrderPayment = {
+  payment_state: 'AWAITING_PAYMENT', payment_state_display: 'Not paid yet',
+  amount: '389.20', handling_fee: '0.00', paid_at: null, reference: '', refunds: [],
+}
 export const cashOrder: Order = {
   ...placedOrder, id: cashRow.id, code: cashRow.code, status: 'SHIPPED', status_display: 'Shipped',
   payment_method: 'COD', created_at: cashRow.created_at,

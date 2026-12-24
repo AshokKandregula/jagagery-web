@@ -5,14 +5,20 @@ import { formatDay } from '../orders/orderFacts'
 /** A lot, and its certificate when the customer asks for it. */
 export function LotCertificate({ lot }: { lot: string }) {
   const [certificate, setCertificate] = useState<Certificate | null>(null)
+  const [isOpen, setIsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  async function open() {
+  async function toggle() {
+    if (certificate) {
+      setIsOpen(!isOpen)
+      return
+    }
     setBusy(true)
     setError('')
     try {
       setCertificate(await fetchCertificate(lot))
+      setIsOpen(true)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The certificate could not be loaded.')
     } finally {
@@ -23,17 +29,15 @@ export function LotCertificate({ lot }: { lot: string }) {
   return (
     <div className="lot-certificate">
       <span>Lot {lot}</span>
-      {!certificate && (
-        <button
-          className="text-link" type="button" disabled={busy}
-          aria-label={`See certificate of lot ${lot}`} onClick={() => void open()}
-        >
-          {busy ? 'Loading…' : 'See certificate'}
-        </button>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {certificate && (
-        <dl className="order-facts" aria-label={`Certificate of lot ${lot}`}>
+      <button
+        className="text-link" type="button" aria-expanded={isOpen} aria-busy={busy}
+        aria-label={`Certificate of lot ${lot}`} onClick={() => { if (!busy) void toggle() }}
+      >
+        {isOpen ? 'Hide certificate' : 'See certificate'}
+      </button>
+      {error && <div className="error" role="alert">{error}</div>}
+      {certificate && isOpen && (
+        <dl className="order-facts" aria-label={`Lot ${lot}`}>
           <div><dt>Pressed</dt><dd>{formatDay(certificate.pressed_on)}</dd></div>
           <div><dt>Best before</dt><dd>{formatDay(certificate.best_before)}</dd></div>
           <div><dt>Mill</dt><dd>{certificate.mill}</dd></div>

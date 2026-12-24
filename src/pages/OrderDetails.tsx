@@ -21,6 +21,7 @@ export function OrderDetails() {
   const [error, setError] = useState('')
   const [signedOut, setSignedOut] = useState(() => !getToken())
   const [attempt, setAttempt] = useState(0)
+  const [payError, setPayError] = useState('')
 
   useEffect(() => {
     if (signedOut) return undefined
@@ -28,6 +29,7 @@ export function OrderDetails() {
     const orderId = Number(id)
     setFacts(null)
     setError('')
+    setPayError('')
     Promise.all([fetchOrder(orderId), fetchOrderPayment(orderId), fetchTracking(orderId)])
       .then(([order, payment, tracking]) => { if (!cancelled) setFacts({ order, payment, tracking }) })
       .catch((reason: unknown) => {
@@ -38,12 +40,23 @@ export function OrderDetails() {
     return () => { cancelled = true }
   }, [id, attempt, signedOut])
 
+  async function paymentFailed(message: string) {
+    setPayError(message)
+    try {
+      const payment = await fetchOrderPayment(Number(id))
+      setFacts((shown) => shown && { ...shown, payment })
+    } catch { /* the message above already stands */ }
+  }
+
   if (signedOut) return <OrdersSignIn next={`/orders/${id}`} />
   if (error) {
     return (
-      <section className="container page-top state-panel orders-page">
-        <p role="alert">{error}</p>
-        <button className="btn ghost" type="button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+      <section className="container page-top orders-page">
+        <Link className="text-link" to="/orders">← Your orders</Link>
+        <div className="state-panel">
+          <p role="alert">{error}</p>
+          <button className="btn ghost" type="button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+        </div>
       </section>
     )
   }
@@ -57,10 +70,11 @@ export function OrderDetails() {
       <h1>{order.code}</h1>
       <p className="muted">Placed {formatTime(order.created_at)}</p>
       <p><strong>{order.status_display}</strong></p>
+      {payError && <div className="error" role="alert">{payError}</div>}
       {payment.payment_state === 'AWAITING_PAYMENT' && (
         <div className="order-row unpaid">
           <p>The mill starts packing once the payment arrives.</p>
-          <PayNow order={order} amount={payment.amount} />
+          <PayNow order={order} amount={payment.amount} onFailed={paymentFailed} />
         </div>
       )}
       <Steps order={order} />
@@ -75,7 +89,9 @@ export function OrderDetails() {
           <p>{order.ship_phone}</p>
           <p>{`${order.ship_line}, ${order.ship_city}, ${order.ship_state} ${order.ship_pincode}`}</p>
         </Card>
-        <Card title="Tracking"><Parcel shipment={tracking.shipment} /></Card>
+        {(tracking.shipment || order.status !== 'CANCELLED') && (
+          <Card title="Tracking"><Parcel shipment={tracking.shipment} /></Card>
+        )}
       </div>
     </section>
   )
@@ -106,15 +122,15 @@ function Steps({ order }: { order: Order }) {
 
 function ProductLine({ item }: { item: OrderItemRead }) {
   return (
-    <div className="order-product">
+    <section className="order-product" aria-label={item.product_name}>
       <div>
         <strong>{item.product_name}</strong>
-        <small>{`${formName(item.form)} ${item.pack_size_grams}g · ${item.quantity} × ₹${item.unit_price}`}</small>
-        <small>{`GST ${item.tax_rate ?? '0.00'}%: ₹${item.tax_amount ?? '0.00'}`}</small>
-        {item.lot_code && <LotCertificate lot={item.lot_code} />}
+        <strong>₹{item.line_total}</strong>
       </div>
-      <strong>₹{item.line_total}</strong>
-    </div>
+      <small>{`${formName(item.form)} ${item.pack_size_grams}g · ${item.quantity} × ₹${item.unit_price}`}</small>
+      <small>{`GST ${item.tax_rate ?? '0.00'}%: ₹${item.tax_amount ?? '0.00'}`}</small>
+      {item.lot_code && <LotCertificate lot={item.lot_code} />}
+    </section>
   )
 }
 

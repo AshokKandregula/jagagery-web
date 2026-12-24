@@ -46,13 +46,11 @@ describe('<AccountRevamp>', () => {
     vi.mocked(getToken).mockReturnValue('signed-in')
     host()
     expect(screen.getByRole('link', { name: 'Your orders' })).toHaveAttribute('href', '/orders')
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Use another number' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in again' }))
     expect(screen.getByRole('textbox', { name: 'Phone number' })).toBeInTheDocument()
   })
 
   it('goes back to the orders after a sign-in that started there', async () => {
-    // The old sign-in is still stored but no longer valid: the form must show at once.
-    vi.mocked(getToken).mockReturnValue('expired')
     host({ next: '/orders' })
     await signIn()
     expect(await screen.findByText('Orders page')).toBeInTheDocument()

@@ -410,15 +410,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .order-steps { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin: 28px 0 10px; }
 .order-steps li { display: flex; padding-bottom: 0; }
 .order-steps li::after { display: none; }
-.order-steps li.done > span { background: var(--ok); color: white; }
+.order-steps li.done > span { background: var(--ok); color: var(--cream-card); }
 .order-steps li.next { color: var(--ink-soft); }
 .order-steps small { display: block; }
 .order-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
 .order-cards > :first-child { grid-column: 1/-1; }
-.parcel-card > .order-product { gap: 16px; margin-top: 14px; }
-.order-product > div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-.lot-certificate { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; font-size: 13px; }
-.lot-certificate dl, .lot-certificate p { flex-basis: 100%; }
+.order-product { margin-top: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.order-product > div:first-child { display: flex; justify-content: space-between; gap: 16px; overflow-wrap: anywhere; }
+.lot-certificate { font-size: 13px; }
+.lot-certificate > span { margin-right: 14px; }
 .lot-certificate dl { max-width: 460px; }
 .order-facts { margin: 14px 0 0; }
 .order-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }

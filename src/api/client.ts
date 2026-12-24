@@ -132,7 +132,10 @@ export class SignedOutError extends Error {}
 
 /** The error for a refused read of the customer's own orders. */
 async function refusal(res: Response, fallback: string): Promise<Error> {
-  if (res.status === 401) return new SignedOutError('Please sign in to see your orders.')
+  if (res.status === 401) {
+    clearToken()
+    return new SignedOutError('Please sign in to see your orders.')
+  }
   return new Error(await detailOf(res, fallback))
 }
 
