@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  ConnectionError, fetchMe, getToken, requestOtp, setToken, SignedOutError, SignInLimitError, signOut, verifyOtp,
+  clearToken, ConnectionError, fetchMe, getToken, requestOtp, setToken, SignedOutError, SignInLimitError, signOut, verifyOtp,
 } from '../api/client'
 import { AccountRevamp } from './AccountRevamp'
 
@@ -52,7 +52,7 @@ beforeEach(() => {
   vi.mocked(requestOtp).mockReset().mockResolvedValue(30)
   vi.mocked(verifyOtp).mockReset().mockResolvedValue({ token: 'tok', customer })
   vi.mocked(fetchMe).mockReset().mockResolvedValue(customer)
-  vi.mocked(signOut).mockReset().mockResolvedValue()
+  vi.mocked(signOut).mockReset().mockImplementation(async () => clearToken())
 })
 afterEach(() => { vi.useRealTimers() })
 
@@ -94,6 +94,22 @@ describe('signing in with a code', () => {
   it('takes a number typed with its country code', async () => {
     await askForCode('+919000000001')
     expect(requestOtp).toHaveBeenCalledWith('+919000000001')
+  })
+
+  it('keeps to the number the code went to, even if the field changed while it was sent', async () => {
+    let sent = (_wait: number) => {}
+    vi.mocked(requestOtp).mockReturnValueOnce(new Promise((resolve) => { sent = resolve }))
+    await askForCode()
+    type('Phone number', '9000000002')
+    sent(0)
+    await pass()
+    expect(screen.getByText('Code sent to +919000000001')).toBeInTheDocument()
+    await click('Resend code')
+    expect(requestOtp).toHaveBeenLastCalledWith('+919000000001')
+    type('Code', '123456')
+    fireEvent.click(screen.getByRole('checkbox', { name: /order fulfilment/ }))
+    await click('Verify & continue')
+    expect(verifyOtp).toHaveBeenCalledWith('+919000000001', '123456', true, false)
   })
 
   it('goes back to a code that still works when no new one can be sent', async () => {
@@ -155,7 +171,10 @@ describe('a signed-in customer', () => {
   })
 
   it('is signed out here, and told so, when the shop cannot be reached', async () => {
-    vi.mocked(signOut).mockRejectedValue(new ConnectionError('offline'))
+    vi.mocked(signOut).mockImplementation(async () => {
+      clearToken()
+      throw new ConnectionError('offline')
+    })
     await open()
     await click('Sign out')
     expect(getToken()).toBeNull()

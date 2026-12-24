@@ -10,13 +10,12 @@ export function AccountRevamp() {
   const [isSignedIn, setIsSignedIn] = useState(() => getToken() !== null)
   const [notice, setNotice] = useState('')
 
-  const forgetSession = useCallback((reason: string) => {
-    clearToken()
+  const showSignIn = useCallback((reason: string) => {
     setNotice(reason)
     setIsSignedIn(false)
   }, [])
 
-  return isSignedIn ? <SignedIn onSignedOut={forgetSession} /> : <SignIn notice={notice} />
+  return isSignedIn ? <SignedIn onSignedOut={showSignIn} /> : <SignIn notice={notice} />
 }
 
 const wordsOf = (reason: unknown, fallback: string) => (reason instanceof Error ? reason.message : fallback)
@@ -68,7 +67,7 @@ function SignIn({ notice }: { notice: string }) {
 
   async function send(event?: FormEvent) {
     event?.preventDefault()
-    const phone = indianMobile(typedPhone)
+    const phone = phase === 'code' ? sentTo : indianMobile(typedPhone)
     if (!phone) {
       setError(PHONE_MESSAGE)
       return
@@ -83,7 +82,7 @@ function SignIn({ notice }: { notice: string }) {
     } catch (reason) {
       if (reason instanceof SignInLimitError) {
         waitFor(reason.retryAfter)
-        // The code that was sent before the limit still works.
+        // The code that was sent before the limit may still work.
         if (phone === sentTo) setPhase('code')
       }
       setError(wordsOf(reason, 'Could not send the code.'))
@@ -200,8 +199,10 @@ function SignedIn({ onSignedOut }: { onSignedOut: (reason: string) => void }) {
       .then((me) => { if (!cancelled) setCustomer(me) })
       .catch((reason: unknown) => {
         if (cancelled) return
-        if (reason instanceof SignedOutError) onSignedOut(reason.message)
-        else setError(wordsOf(reason, 'Could not load your account.'))
+        if (reason instanceof SignedOutError) {
+          clearToken()
+          onSignedOut(reason.message)
+        } else setError(wordsOf(reason, 'Could not load your account.'))
       })
     return () => { cancelled = true }
   }, [attempt, onSignedOut])

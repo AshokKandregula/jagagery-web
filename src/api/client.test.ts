@@ -79,6 +79,14 @@ describe('customer client', () => {
     expect(getToken()).toBeNull()
   })
 
+  it('signOut does not wait for ever', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, status: 204 } as Response)
+    await signOut()
+    expect(timeout).toHaveBeenCalledWith(10_000)
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(timeout.mock.results[0].value)
+  })
+
   it('signOut accepts a session that had already ended, and nothing else', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(401, {}))
     await expect(signOut()).resolves.toBeUndefined()
