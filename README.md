@@ -10,6 +10,18 @@ npm run dev          # http://localhost:5173  (proxies /api -> http://localhost:
 The backend must be running (`python manage.py runserver`) with published products for
 the catalog to appear.
 
+## Settings
+Read when the site is built, and public: everything in a `VITE_*` setting ships to the browser.
+
+| Setting | What it does |
+|---|---|
+| `VITE_FSSAI_LICENCE` | The shop's 14-digit FSSAI licence number, shown in the top bar and the footer. Not set: it is left out. |
+
+Set it in the environment of the build, for example in PowerShell:
+```powershell
+$env:VITE_FSSAI_LICENCE = '<your licence number>'; npm run build
+```
+
 ## What's built (foundation)
 - Design tokens (`src/styles/tokens.css`) — provenance-led aesthetic.
 - Typed API client (`src/api/client.ts`) mirroring the OpenAPI contract.
