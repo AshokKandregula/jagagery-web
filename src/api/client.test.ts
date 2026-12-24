@@ -167,6 +167,11 @@ describe('server error messages', () => {
     expect(await checkoutError(jsonResponse(500, body))).toEqual(new Error('Checkout failed.'))
   })
 
+  it('says why an order cannot be paid when the reason is a field error', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(400, { order: ['This order was cancelled.'] }))
+    await expect(startPayment(7)).rejects.toEqual(new OrderNotPayableError('This order was cancelled.'))
+  })
+
   it.each([
     ['an HTML error page', '<!doctype html><h1>Server Error (500)</h1>'],
     ['an empty body', ''],

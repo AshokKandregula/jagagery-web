@@ -50,7 +50,8 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.08; mar
 .hero p { max-width: 52ch; color: var(--ink-soft); font-size: 17px; line-height: 1.6; }
 
 .btn {
-  display: inline-block; cursor: pointer; border: none;
+  display: inline-flex; align-items: center; justify-content: center; text-align: center;
+  min-height: 44px; cursor: pointer; border: none;
   background: var(--jaggery); color: #fff; font-weight: 600;
   padding: 12px 20px; border-radius: 999px; font-size: 14px;
 }
