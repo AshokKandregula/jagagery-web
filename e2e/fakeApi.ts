@@ -29,6 +29,7 @@ function defaultRoutes(): Map<string, Handler> {
     ['GET /api/products/', ok(data.products)],
     ...data.products.map((product): [string, Handler] => [`GET /api/products/${product.id}/`, ok(product)]),
     ['GET /api/offers/', ok(data.offers)],
+    ['GET /api/seller/', ok(data.seller)],
     ['POST /api/auth/otp/request/', created()],
     ['POST /api/auth/otp/verify/', ok({ token: data.TEST_TOKEN, customer: data.customer })],
     ['POST /api/orders/', created(data.placedOrder)],

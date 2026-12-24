@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { fetchProduct, type Product } from '../api/client'
+import { fetchProduct, fetchSeller, type Product, type Seller } from '../api/client'
 import { useCart } from '../cart/CartContext'
+import { LabelFacts } from '../components/LabelFacts'
 
 type Tab = 'story' | 'nutrition' | 'traceability'
 
@@ -15,6 +16,9 @@ export function ProductDetailRevamp() {
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
   const [tab, setTab] = useState<Tab>('story')
+  const [seller, setSeller] = useState<Seller | null>(null)
+  const [sellerError, setSellerError] = useState('')
+  const [sellerTry, setSellerTry] = useState(0)
 
   const load = () => {
     setLoading(true)
@@ -32,6 +36,15 @@ export function ProductDetailRevamp() {
   }
 
   useEffect(load, [id])
+
+  useEffect(() => {
+    let cancelled = false
+    setSellerError('')
+    fetchSeller()
+      .then((facts) => { if (!cancelled) setSeller(facts) })
+      .catch((err) => { if (!cancelled) setSellerError(err instanceof Error ? err.message : String(err)) })
+    return () => { cancelled = true }
+  }, [sellerTry])
 
   const variant = useMemo(
     () => product?.variants.find((item) => item.id === selected),
@@ -112,6 +125,13 @@ export function ProductDetailRevamp() {
         <div className="delivery-note">{canBuy ? <><strong>Stock and lot checked again at checkout</strong><span>Freshness promise · replaced if it hardens</span></> : <><strong>Catalog details remain available</strong><span>Purchase opens after an active pack is allocated to current stock</span></>}</div>
       </div>
     </div>
+    {variant && <LabelFacts
+      product={product}
+      variant={variant}
+      seller={seller}
+      sellerError={sellerError}
+      onRetry={() => setSellerTry(sellerTry + 1)}
+    />}
     <div className="proof-tabs">
       <div role="tablist" aria-label="Product proof"><button role="tab" aria-selected={tab === 'story'} onClick={() => setTab('story')}>What it is</button><button role="tab" aria-selected={tab === 'nutrition'} onClick={() => setTab('nutrition')}>Nutrition</button><button role="tab" aria-selected={tab === 'traceability'} onClick={() => setTab('traceability')}>Traceability</button></div>
       {tab === 'story' && <div className="tab-panel"><h2>Catalog description</h2><p>{product.description}</p></div>}

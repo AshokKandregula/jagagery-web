@@ -9,6 +9,8 @@ export interface Variant {
   pack_size_grams: number
   price: string
   mrp: string
+  // null for a pack without a weight. Optional: an older backend omits it.
+  unit_price_per_kg?: string | null
   is_sample: boolean
   is_active: boolean
   is_available: boolean
@@ -33,6 +35,17 @@ export interface Product {
   current_lot: CurrentLot | null
   // GST percentage as a decimal string ("5.00"). Optional: an older backend omits it.
   gst_rate?: string
+  // '' when nobody has recorded it. Optional: an older backend omits it.
+  country_of_origin?: string
+  // Set only while the certificate is valid. Optional: an older backend omits it.
+  organic_certificate?: OrganicCertificate | null
+}
+
+// contract: OrganicCertificate
+export interface OrganicCertificate {
+  number: string
+  certifier: string
+  valid_until_on: string
 }
 
 export interface CurrentLot {
@@ -68,6 +81,23 @@ export async function fetchProducts(filters: ProductFilters = {}): Promise<Produ
 export async function fetchProduct(id: number): Promise<Product> {
   const res = await fetch(`/api/products/${id}/`)
   if (!res.ok) throw new Error(`Product ${id} not found (${res.status}).`)
+  return res.json()
+}
+
+// --- The shop's own facts ----------------------------------------------------
+// contract: Seller. An empty text is a fact the shop has not given yet.
+export interface Seller {
+  packer_name: string
+  packer_address: string
+  customer_care_phone: string
+  customer_care_email: string
+  fssai_licence: string
+}
+
+export async function fetchSeller(): Promise<Seller> {
+  const words = 'We could not load the packer’s details.'
+  const res = await reach('/api/seller/', {}, words)
+  if (!res.ok) throw new Error(words)
   return res.json()
 }
 

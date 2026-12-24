@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearToken, confirmPayment, createOrder, fetchOffers, fetchOrder, fetchPaymentOptions, OrderNotPayableError, requestOtp, setToken, startPayment, verifyOtp } from './client'
+import { clearToken, confirmPayment, createOrder, fetchOffers, fetchOrder, fetchPaymentOptions, fetchSeller, OrderNotPayableError, requestOtp, setToken, startPayment, verifyOtp } from './client'
 
 function jsonResponse(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
@@ -118,5 +118,17 @@ describe('offers client', () => {
     const retry = await startPayment(7).catch((err: unknown) => err)
     expect(retry).not.toBeInstanceOf(OrderNotPayableError)
     expect(retry).toEqual(new Error('Try again in a minute.'))
+  })
+
+  it('fetchSeller reads the shop facts, and gives words when it cannot', async () => {
+    const facts = { packer_name: 'Test Packer' }
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(200, facts))
+    expect(await fetchSeller()).toEqual(facts)
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/seller/')
+
+    fetchMock.mockResolvedValue(jsonResponse(500, {}))
+    await expect(fetchSeller()).rejects.toThrow('We could not load the packer’s details.')
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(fetchSeller()).rejects.toThrow('We could not load the packer’s details.')
   })
 })

@@ -1,4 +1,4 @@
-import type { Certificate, Customer, CurrentLot, Offer, Order, Payment, PaymentProof, Product } from '../src/api/client'
+import type { Certificate, Customer, CurrentLot, Offer, Order, Payment, PaymentProof, Product, Seller } from '../src/api/client'
 
 // Fake backend data. Every shape follows contract/openapi.yaml in the hub
 // (field names, types, decimal strings for money), including fields the
@@ -14,6 +14,14 @@ type PaymentRead = Payment & {
 export const TEST_TOKEN = 'e2e-fake-token-not-real'
 export const TEST_PHONE_DIGITS = '9000000001'
 export const TEST_OTP = '123456'
+
+export const seller: Seller = {
+  packer_name: 'Test Packer, Testpur',
+  packer_address: '1 Test Road, Testpur 531001',
+  customer_care_phone: '+910000000000',
+  customer_care_email: 'care@example.com',
+  fssai_licence: '00000000000000',
+}
 
 export const lot: CurrentLot = {
   id: 7,
@@ -44,16 +52,18 @@ export const blockProduct: Product = {
   is_published: true,
   is_available: true,
   gst_rate: '5.00',
+  country_of_origin: 'India',
+  organic_certificate: null,
   current_lot: lot,
   variants: [
     {
       id: 11, sku: 'BLK-500', form: 'BLOCK', form_display: 'Block', pack_size_grams: 500,
-      price: '180.00', mrp: '200.00', is_sample: false, is_active: true,
+      price: '180.00', mrp: '200.00', unit_price_per_kg: '360.00', is_sample: false, is_active: true,
       is_available: true, available_quantity: 12, current_lot: lot,
     },
     {
       id: 12, sku: 'BLK-1000', form: 'BLOCK', form_display: 'Block', pack_size_grams: 1000,
-      price: '340.00', mrp: '380.00', is_sample: false, is_active: true,
+      price: '340.00', mrp: '380.00', unit_price_per_kg: '340.00', is_sample: false, is_active: true,
       is_available: true, available_quantity: 5, current_lot: lot,
     },
   ],
@@ -73,11 +83,13 @@ export const powderProduct: Product = {
   is_published: true,
   is_available: true,
   gst_rate: '5.00',
+  country_of_origin: 'India',
+  organic_certificate: null,
   current_lot: lot,
   variants: [
     {
       id: 21, sku: 'PWD-400', form: 'POWDER', form_display: 'Powder', pack_size_grams: 400,
-      price: '150.00', mrp: '165.00', is_sample: false, is_active: true,
+      price: '150.00', mrp: '165.00', unit_price_per_kg: '375.00', is_sample: false, is_active: true,
       is_available: true, available_quantity: 20, current_lot: lot,
     },
   ],
