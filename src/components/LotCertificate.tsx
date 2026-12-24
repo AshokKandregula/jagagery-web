@@ -26,14 +26,15 @@ export function LotCertificate({ lot }: { lot: string }) {
     }
   }
 
+  const action = isOpen ? 'Hide' : 'See'
   return (
     <div className="lot-certificate">
       <span>Lot {lot}</span>
       <button
         className="text-link" type="button" aria-expanded={isOpen} aria-busy={busy}
-        aria-label={`Certificate of lot ${lot}`} onClick={() => { if (!busy) void toggle() }}
+        aria-label={`${action} certificate of lot ${lot}`} onClick={() => { if (!busy) void toggle() }}
       >
-        {isOpen ? 'Hide certificate' : 'See certificate'}
+        {action} certificate
       </button>
       {error && <div className="error" role="alert">{error}</div>}
       {certificate && isOpen && (

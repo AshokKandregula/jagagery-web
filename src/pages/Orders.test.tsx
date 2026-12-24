@@ -123,6 +123,29 @@ describe('<Orders>', () => {
     },
   )
 
+  it('asks for a sign-in when that is why the payment failed', async () => {
+    const user = userEvent.setup()
+    vi.mocked(payForOrder).mockRejectedValue(new Error('Invalid token.'))
+    vi.mocked(fetchOrderHistory)
+      .mockResolvedValueOnce({ results: [unpaid], next_before: null })
+      .mockRejectedValueOnce(new SignedOutError('Please sign in to see your orders.'))
+    host()
+    await user.click(await screen.findByRole('button', { name: /Pay now/ }))
+    expect(await screen.findByRole('link', { name: 'Sign in with phone' })).toBeInTheDocument()
+  })
+
+  it('takes the old message away while paying again', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchOrderHistory).mockResolvedValue({ results: [unpaid], next_before: null })
+    vi.mocked(payForOrder).mockRejectedValueOnce(new Error('Declined.')).mockReturnValueOnce(new Promise(() => {}))
+    host()
+    await user.click(await screen.findByRole('button', { name: /Pay now/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Declined.')
+    await waitFor(() => expect(screen.getByRole('button', { name: /Pay now/ })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: /Pay now/ }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('adds older orders under the ones already shown', async () => {
     const user = userEvent.setup()
     vi.mocked(fetchOrderHistory).mockResolvedValueOnce({ results: [unpaid], next_before: 8 })

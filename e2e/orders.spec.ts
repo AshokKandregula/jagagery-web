@@ -39,7 +39,7 @@ for (const size of [
       await cash.getByRole('link', { name: `Details of order ${cashRow.code}` }).click()
       await expect(page.getByRole('region', { name: 'Price' })).toContainText('Cash on delivery fee₹25.00')
       await expect(page.getByRole('region', { name: 'Price' })).toContainText('Total₹414.20')
-      await page.getByRole('button', { name: /Certificate of lot/ }).click()
+      await page.getByRole('button', { name: /See certificate/ }).click()
       await expect(page.getByText('Test Mill, Anakapalli')).toBeVisible()
       expect(await noSidewaysScroll(page)).toBe(true)
       await snap(page, testInfo, `order-details-${size.name}`)

@@ -36,9 +36,17 @@ export function Orders() {
     return () => { cancelled = true }
   }, [load, signedOut])
 
-  const update = (fresh: OrderHistoryRow) => setOrders((shown) => (
-    shown && shown.map((order) => (order.id === fresh.id ? fresh : order))
-  ))
+  /** Read one order again: the page that starts just above it begins with it. */
+  async function refresh(orderId: number) {
+    try {
+      const { results } = await fetchOrderHistory(orderId + 1)
+      const fresh = results.find((row) => row.id === orderId)
+      if (fresh) setOrders((shown) => shown && shown.map((order) => (order.id === orderId ? fresh : order)))
+    } catch (reason) {
+      // Any other failure leaves the message about the payment, which already stands.
+      if (reason instanceof SignedOutError) setSignedOut(true)
+    }
+  }
 
   if (signedOut) return <OrdersSignIn next="/orders" />
   if (!orders && error) {
@@ -69,7 +77,7 @@ export function Orders() {
     <section className="container page-top orders-page">
       <h1>Your orders</h1>
       <div className="order-list">
-        {orders.map((order) => <OrderRow key={order.id} order={order} onUpdate={update} />)}
+        {orders.map((order) => <OrderRow key={order.id} order={order} onRefresh={refresh} />)}
       </div>
       {error && <div className="error" role="alert">{error}</div>}
       {nextBefore !== null && (
@@ -83,20 +91,15 @@ export function Orders() {
 
 interface OrderRowProps {
   order: OrderHistoryRow
-  onUpdate: (fresh: OrderHistoryRow) => void
+  onRefresh: (orderId: number) => Promise<void>
 }
 
-function OrderRow({ order, onUpdate }: OrderRowProps) {
+function OrderRow({ order, onRefresh }: OrderRowProps) {
   const [payError, setPayError] = useState('')
 
   async function paymentFailed(message: string) {
     setPayError(message)
-    try {
-      // The page that starts just above this order begins with it.
-      const { results } = await fetchOrderHistory(order.id + 1)
-      const fresh = results.find((row) => row.id === order.id)
-      if (fresh) onUpdate(fresh)
-    } catch { /* the message above already stands */ }
+    await onRefresh(order.id)
   }
 
   const isUnpaid = order.payment_state === 'AWAITING_PAYMENT'
@@ -120,7 +123,9 @@ function OrderRow({ order, onUpdate }: OrderRowProps) {
         <span>{order.status_display}</span>
         <span className="muted">{order.payment_state_display}</span>
         {payError && <div className="error" role="alert">{payError}</div>}
-        {isUnpaid && <PayNow order={order} amount={order.amount} onFailed={paymentFailed} />}
+        {isUnpaid && (
+          <PayNow order={order} amount={order.amount} onStart={() => setPayError('')} onFailed={paymentFailed} />
+        )}
       </div>
     </article>
   )

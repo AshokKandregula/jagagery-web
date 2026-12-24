@@ -15,6 +15,13 @@ interface Facts {
   tracking: Tracking
 }
 
+async function fetchFacts(orderId: number): Promise<Facts> {
+  const [order, payment, tracking] = await Promise.all([
+    fetchOrder(orderId), fetchOrderPayment(orderId), fetchTracking(orderId),
+  ])
+  return { order, payment, tracking }
+}
+
 export function OrderDetails() {
   const { id } = useParams()
   const [facts, setFacts] = useState<Facts | null>(null)
@@ -26,12 +33,11 @@ export function OrderDetails() {
   useEffect(() => {
     if (signedOut) return undefined
     let cancelled = false
-    const orderId = Number(id)
     setFacts(null)
     setError('')
     setPayError('')
-    Promise.all([fetchOrder(orderId), fetchOrderPayment(orderId), fetchTracking(orderId)])
-      .then(([order, payment, tracking]) => { if (!cancelled) setFacts({ order, payment, tracking }) })
+    fetchFacts(Number(id))
+      .then((loaded) => { if (!cancelled) setFacts(loaded) })
       .catch((reason: unknown) => {
         if (cancelled) return
         if (reason instanceof SignedOutError) setSignedOut(true)
@@ -43,9 +49,11 @@ export function OrderDetails() {
   async function paymentFailed(message: string) {
     setPayError(message)
     try {
-      const payment = await fetchOrderPayment(Number(id))
-      setFacts((shown) => shown && { ...shown, payment })
-    } catch { /* the message above already stands */ }
+      setFacts(await fetchFacts(Number(id)))
+    } catch (reason) {
+      // Any other failure leaves the message about the payment, which already stands.
+      if (reason instanceof SignedOutError) setSignedOut(true)
+    }
   }
 
   if (signedOut) return <OrdersSignIn next={`/orders/${id}`} />
@@ -74,7 +82,7 @@ export function OrderDetails() {
       {payment.payment_state === 'AWAITING_PAYMENT' && (
         <div className="order-row unpaid">
           <p>The mill starts packing once the payment arrives.</p>
-          <PayNow order={order} amount={payment.amount} onFailed={paymentFailed} />
+          <PayNow order={order} amount={payment.amount} onStart={() => setPayError('')} onFailed={paymentFailed} />
         </div>
       )}
       <Steps order={order} />

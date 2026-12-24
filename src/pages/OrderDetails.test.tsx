@@ -156,9 +156,9 @@ describe('<OrderDetails>', () => {
     const user = userEvent.setup()
     vi.mocked(fetchCertificate).mockRejectedValueOnce(new Error('This lot has no cleared certificate.'))
     host()
-    await user.click(await screen.findByRole('button', { name: 'Certificate of lot AJ-1' }))
+    await user.click(await screen.findByRole('button', { name: 'See certificate of lot AJ-1' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('This lot has no cleared certificate.')
-    await user.click(screen.getByRole('button', { name: 'Certificate of lot AJ-1' }))
+    await user.click(screen.getByRole('button', { name: 'See certificate of lot AJ-1' }))
     await screen.findByText('Test Mill')
     expect(screen.getAllByRole('term').slice(0, 7).map((term) => `${term.textContent} ${term.nextSibling?.textContent}`))
       .toEqual([
@@ -167,7 +167,7 @@ describe('<OrderDetails>', () => {
       ])
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(fetchCertificate).toHaveBeenLastCalledWith('AJ-1')
-    await user.click(screen.getByRole('button', { name: 'Certificate of lot AJ-1', expanded: true }))
+    await user.click(screen.getByRole('button', { name: 'Hide certificate of lot AJ-1' }))
     expect(screen.queryByText('Test Mill')).not.toBeInTheDocument()
   })
 
@@ -194,11 +194,26 @@ describe('<OrderDetails>', () => {
         ...online, payment_state: 'PAYMENT_EXPIRED', payment_state_display: 'The time to pay has passed',
       })
     vi.mocked(payForOrder).mockRejectedValue(new Error('This order can no longer be paid.'))
+    vi.mocked(fetchOrder)
+      .mockResolvedValueOnce({ ...order, status: 'PENDING', status_display: 'Awaiting payment' })
+      .mockResolvedValueOnce({ ...order, status: 'CANCELLED', status_display: 'Cancelled' })
     host()
     await user.click(await screen.findByRole('button', { name: /Pay now/ }))
+    expect(await screen.findByText('This order was cancelled.')).toBeInTheDocument()
     expect(await screen.findByText('The time to pay has passed')).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('This order can no longer be paid.')
     expect(screen.queryByRole('button', { name: /Pay now/ })).not.toBeInTheDocument()
+  })
+
+  it('asks for a sign-in when that is why the payment failed', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchOrderPayment)
+      .mockResolvedValueOnce({ ...online, payment_state: 'AWAITING_PAYMENT', payment_state_display: 'Not paid yet' })
+      .mockRejectedValueOnce(new SignedOutError('Please sign in to see your orders.'))
+    vi.mocked(payForOrder).mockRejectedValue(new Error('Invalid token.'))
+    host()
+    await user.click(await screen.findByRole('button', { name: /Pay now/ }))
+    expect(await screen.findByRole('link', { name: 'Sign in with phone' })).toBeInTheDocument()
   })
 
   it('shows no steps and no payment for a cancelled order', async () => {
