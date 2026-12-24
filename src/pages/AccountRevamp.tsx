@@ -175,7 +175,9 @@ function SignIn({ notice }: { notice: string }) {
             <button className="btn" disabled={busy || code.length !== 6 || !consent}>
               {busy ? 'Verifying…' : 'Verify & continue'}
             </button>
-            <button className="text-link" type="button" onClick={changeNumber}>Use another number</button>
+            <button className="text-link" type="button" disabled={busy} onClick={changeNumber}>
+              Use another number
+            </button>
           </form>
         )}
         <small className="privacy-note">
