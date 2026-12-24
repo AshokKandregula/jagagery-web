@@ -233,6 +233,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .label-facts h2 { font-size: 30px; }
 .label-facts dl { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 20px 0 0; background: var(--line); border: 1px solid var(--line); }
 .label-facts dl div { background: var(--cream-card); padding: 14px; }
+.label-facts dl div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .label-facts dt { font-size: 12px; color: var(--ink-soft); }
 .label-facts dd { margin: 4px 0 0; font-weight: 700; overflow-wrap: anywhere; }
 .label-facts .missing dd { font-weight: 400; font-style: italic; }
