@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estimatedTax, formatRupees, grandTotal, itemCount, shippingFor, subtotal, type CartItem } from './cartMath'
+import { codFeeFor, estimatedTax, formatRupees, grandTotal, itemCount, shippingFor, subtotal, type CartItem } from './cartMath'
 
 const item = (over: Partial<CartItem> = {}): CartItem => ({
   variantId: 1, name: 'Jaggery', sku: null, price: '180',
@@ -21,6 +21,11 @@ describe('cartMath', () => {
     expect(shippingFor(500)).toBe(49)
     expect(shippingFor(799)).toBe(0)
     expect(shippingFor(1200)).toBe(0)
+  })
+
+  it('only cash on delivery has a handling fee', () => {
+    expect(codFeeFor('COD')).toBe(25)
+    for (const method of ['UPI', 'CARD', 'NETBANKING']) expect(codFeeFor(method)).toBe(0)
   })
 
   it('grandTotal adds shipping to subtotal', () => {

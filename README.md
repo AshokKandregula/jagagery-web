@@ -10,6 +10,10 @@ npm run dev          # http://localhost:5173  (proxies /api -> http://localhost:
 The backend must be running (`python manage.py runserver`) with published products for
 the catalog to appear.
 
+## Settings
+None. The shop's facts (packer, address, customer care, FSSAI licence number) come from the backend's
+settings through `GET /api/seller/`; one that is not recorded is left out or reads "Not given yet".
+
 ## What's built (foundation)
 - Design tokens (`src/styles/tokens.css`) — provenance-led aesthetic.
 - Typed API client (`src/api/client.ts`) mirroring the OpenAPI contract.

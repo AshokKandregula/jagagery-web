@@ -8,6 +8,8 @@ import { CheckoutRevamp } from './pages/CheckoutRevamp'
 import { ConfirmationRevamp } from './pages/ConfirmationRevamp'
 import { HomeRevamp } from './pages/HomeRevamp'
 import { ListingRevamp } from './pages/ListingRevamp'
+import { OrderDetails } from './pages/OrderDetails'
+import { Orders } from './pages/Orders'
 import { ProductDetailRevamp } from './pages/ProductDetailRevamp'
 import { TrackingRevamp } from './pages/TrackingRevamp'
 import { Wholesale } from './pages/Wholesale'
@@ -49,7 +51,7 @@ export function AppShell() {
       </div>
       {searchOpen && <form className="site-search container" onSubmit={search}><label htmlFor="site-search">Search the harvest</label><input id="site-search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Block, cubes, chai…" /><button className="btn" type="submit">Search</button></form>}
     </header>
-    <main><Routes><Route path="/" element={<HomeRevamp />} /><Route path="/shop" element={<ListingRevamp />} /><Route path="/shop/:id" element={<ProductDetailRevamp />} /><Route path="/bag" element={<BagRevamp />} /><Route path="/account" element={<AccountRevamp />} /><Route path="/checkout" element={<CheckoutRevamp />} /><Route path="/order/:id" element={<ConfirmationRevamp />} /><Route path="/order/:id/tracking" element={<TrackingRevamp />} /><Route path="/wholesale" element={<Wholesale />} /></Routes></main>
+    <main><Routes><Route path="/" element={<HomeRevamp />} /><Route path="/shop" element={<ListingRevamp />} /><Route path="/shop/:id" element={<ProductDetailRevamp />} /><Route path="/bag" element={<BagRevamp />} /><Route path="/account" element={<AccountRevamp />} /><Route path="/checkout" element={<CheckoutRevamp />} /><Route path="/orders" element={<Orders />} /><Route path="/orders/:id" element={<OrderDetails />} /><Route path="/order/:id" element={<ConfirmationRevamp />} /><Route path="/order/:id/tracking" element={<TrackingRevamp />} /><Route path="/wholesale" element={<Wholesale />} /></Routes></main>
     <footer><div className="container footer-grid"><div><strong>Verified Anakapalli Jaggery</strong><p>Sweetness with a place of birth. Every pack carries its lot home.</p></div><div><strong>Shop</strong><Link to="/shop">Current harvest</Link><Link to="/wholesale">Wholesale</Link></div><div><strong>Know</strong><a href="/#mill">The mill</a><a href="/#traceability">Traceability</a><a href="/#journal">Journal</a></div><div><strong>Help</strong><Link to="/account">Your account</Link><span>Shipping &amp; freshness</span><span>Privacy · DPDP</span></div></div><div className="container footer-base">{licence && `FSSAI ${licence} · `}Anakapalli, Andhra Pradesh · Replaced if it hardens.</div></footer>
   </>
 }

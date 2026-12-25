@@ -36,7 +36,7 @@ const productWith = (gst_rate?: string): Product => ({
 
 const orderWith = (over: Partial<Order> = {}): Order => ({
   id: 7, code: 'VAJ-0007', status: 'PAID', status_display: 'Paid', payment_method: 'UPI',
-  ship_name: 'Lakshmi', ship_city: 'Vizag', ship_state: 'Andhra Pradesh',
+  ship_name: 'Lakshmi', ship_phone: '+919000000001', ship_line: '1 Test Street', ship_city: 'Vizag', ship_pincode: '531001', ship_state: 'Andhra Pradesh',
   subtotal: '360.00', discount: '0.00', shipping: '49.00', tax: '18.00', total: '427.00',
   coupon_code: '', reserved_kg: '1.00', created_at: '2026-01-01T00:00:00Z',
   items: [{
@@ -190,6 +190,15 @@ describe('checkout: GST estimate', () => {
     await goToReview({ cod: true })
 
     expect(screen.getByRole('button', { name: 'Place COD order · ₹452' })).toBeInTheDocument()   // 427 + 25
+    const card = summary('Your order')
+    expect(rowLabels(card).slice(-3)).toEqual(['GST (estimated)', 'Cash handling fee', 'Preview total'])
+    expect(rowValue(card, 'Cash handling fee')).toBe('₹25')
+    expect(rowValue(card, 'Preview total')).toBe('₹452')
+
+    await userEvent.click(screen.getByRole('button', { name: '← Change payment' }))
+    await userEvent.click(screen.getByRole('radio', { name: /UPI/ }))
+    expect(within(card).queryByText('Cash handling fee')).not.toBeInTheDocument()
+    expect(rowValue(card, 'Preview total')).toBe('₹427')
   })
 
   it('shows paise in the summary and on the pay button when the estimate is not a whole rupee', async () => {
@@ -261,6 +270,9 @@ describe('checkout: GST estimate', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Review order' }))
 
     expect(screen.getByRole('button', { name: 'Place COD order · ₹425.50' })).toBeInTheDocument()   // 400.50 + 25
+    const card = summary('Your order')
+    expect(rowValue(card, 'Cash handling fee')).toBe('₹25.00')
+    expect(rowValue(card, 'Order total')).toBe('₹425.50')
   })
 })
 
