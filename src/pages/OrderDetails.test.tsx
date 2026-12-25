@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  cancelOrder, fetchCancellation, fetchCertificate, fetchOrder, fetchOrderPayment, fetchTracking, getToken,
+  cancelOrder, fetchCancellation, fetchCertificate, fetchOrder, fetchOrderPayment, fetchSeller, fetchTracking, getToken,
   SignedOutError, switchToCash,
-  type Certificate, type Order, type OrderCancellation, type OrderPayment, type Tracking,
+  type Certificate, type Order, type OrderCancellation, type OrderPayment, type Seller, type Tracking,
 } from '../api/client'
 import { payForOrder } from '../payments/payForOrder'
 import { OrderDetails } from './OrderDetails'
@@ -18,6 +18,7 @@ vi.mock('../api/client', async () => ({
   fetchTracking: vi.fn(),
   fetchCertificate: vi.fn(),
   fetchCancellation: vi.fn(),
+  fetchSeller: vi.fn(),
   cancelOrder: vi.fn(),
   switchToCash: vi.fn(),
 }))
@@ -69,6 +70,9 @@ const certificate: Certificate = {
   sulphur: 'Not detected', moisture_pct: '6.5', lab: 'Test Lab', report_date: '2026-12-03',
   fssai_licence: '00000000000000', production_log: [],
 }
+const noContact: Seller = {
+  packer_name: '', packer_address: '', customer_care_phone: '', customer_care_email: '', fssai_licence: '',
+}
 
 const AccountStub = () => <p>{JSON.stringify(useLocation().state)}</p>
 const host = () => render(
@@ -90,6 +94,7 @@ beforeEach(() => {
   vi.mocked(fetchTracking).mockReset().mockResolvedValue(tracking)
   vi.mocked(fetchCertificate).mockReset().mockResolvedValue(certificate)
   vi.mocked(fetchCancellation).mockReset().mockResolvedValue(tooLate)
+  vi.mocked(fetchSeller).mockReset().mockResolvedValue(noContact)
   vi.mocked(cancelOrder).mockReset().mockResolvedValue(undefined)
   vi.mocked(switchToCash).mockReset().mockResolvedValue(undefined)
 })
@@ -405,6 +410,55 @@ describe('cancelling an order', () => {
     expect(await screen.findByText('This order was cancelled.')).toBeInTheDocument()
     expect(screen.getByText('Nothing was paid online, so there is nothing to refund.')).toBeInTheDocument()
     expect(screen.queryByText(/ on /)).not.toBeInTheDocument()
+  })
+})
+
+describe('help with an order that can no longer be cancelled here', () => {
+  const contacts = async () => (await card('Need to cancel?')).queryAllByRole('link')
+    .map((link) => `${link.textContent} ${link.getAttribute('href')}`)
+  const sentence = /cannot be cancelled here\. To get help, contact the mill and give your order number VAJ-0007\./
+
+  it('gives the phone number and email of customer care', async () => {
+    vi.mocked(fetchSeller).mockResolvedValue({
+      ...noContact, customer_care_phone: '+91 00000 00000', customer_care_email: 'care@example.com',
+    })
+    host()
+    expect(await screen.findByRole('link', { name: '+91 00000 00000' })).toBeInTheDocument()
+    expect(await contacts()).toEqual([
+      '+91 00000 00000 tel:+910000000000', 'care@example.com mailto:care@example.com',
+    ])
+    expect(screen.getByText(sentence)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['phone', { customer_care_phone: '+910000000000' }, 'Phone+910000000000'],
+    ['email', { customer_care_email: 'care@example.com' }, 'Emailcare@example.com'],
+  ])('leaves out what the shop has not filled in: only the %s', async (_name, filled, row) => {
+    vi.mocked(fetchSeller).mockResolvedValue({ ...noContact, ...filled })
+    host()
+    const help = await card('Need to cancel?')
+    expect((await help.findAllByRole('term')).map((term) => term.parentElement?.textContent)).toEqual([row])
+  })
+
+  it('names no phone or email the shop does not have', async () => {
+    host()
+    const help = await card('Need to cancel?')
+    await waitFor(() => expect(fetchSeller).toHaveBeenCalled())
+    expect(help.getByText(sentence)).toBeInTheDocument()
+    expect(help.queryByText(/Phone|Email/)).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Need to cancel?' }).querySelector('dl')).toBeNull()
+  })
+
+  it('says when the phone number and email could not be loaded, and tries again', async () => {
+    vi.mocked(fetchSeller)
+      .mockRejectedValueOnce(new Error('We could not load the packer’s details.'))
+      .mockResolvedValue({ ...noContact, customer_care_phone: '+910000000000' })
+    host()
+    expect(await screen.findByRole('alert')).toHaveTextContent('The phone number and email could not be loaded.')
+    expect(screen.getByText(sentence)).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('link', { name: '+910000000000' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 

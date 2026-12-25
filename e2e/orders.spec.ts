@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './fakeApi'
 import {
   cancelledCancellation, cashOrder, cashPayment, cashRow, cashTracking, lateCancellation, lateOrder, latePayment,
-  paidOrderPayment, TEST_OTP, TEST_PHONE_DIGITS, unpaidRow,
+  paidOrderPayment, seller, TEST_OTP, TEST_PHONE_DIGITS, unpaidRow,
 } from './fixtures'
 import { snap } from './journey'
 
@@ -44,6 +44,9 @@ for (const size of [
       await expect(page.getByRole('region', { name: 'Price' })).toContainText('Total₹414.20')
       await page.getByRole('button', { name: /See certificate/ }).click()
       await expect(page.getByText('Test Mill, Anakapalli')).toBeVisible()
+      const help = page.getByRole('region', { name: 'Need to cancel?' })
+      await expect(help.getByRole('link', { name: seller.customer_care_phone })).toBeVisible()
+      await expect(help.getByRole('link', { name: seller.customer_care_email })).toBeVisible()
       expect(await noSidewaysScroll(page)).toBe(true)
       await snap(page, testInfo, `order-details-${size.name}`)
     })

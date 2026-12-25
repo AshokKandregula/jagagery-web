@@ -10,6 +10,7 @@ import { OrdersSignIn } from '../components/OrdersSignIn'
 import { PayInCash } from '../components/PayInCash'
 import { PayNow } from '../components/PayNow'
 import { formatDay, formatTime, formName, orderSteps, paymentMethodName } from '../orders/orderFacts'
+import { useSeller } from '../useSeller'
 
 interface Facts {
   order: Order
@@ -141,12 +142,7 @@ export function OrderDetails() {
           </Card>
         )}
         {(order.status === 'PACKED' || order.status === 'SHIPPED') && (
-          <Card title="Need to cancel?">
-            <p>
-              {`This order is ${order.status_display.toLowerCase()}, so it cannot be cancelled here. `}
-              {`To get help, contact the mill and give your order number ${order.code}.`}
-            </p>
-          </Card>
+          <Card title="Need to cancel?"><CancelHelp order={order} /></Card>
         )}
       </div>
     </section>
@@ -186,6 +182,34 @@ function CancelFacts({ cancellation }: { cancellation: OrderCancellation }) {
           ? 'Nothing was paid online, so there is nothing to refund.'
           : `Refund: ₹${cancellation.refund_amount} · ${cancellation.refund_state_display}`}
       </p>
+    </>
+  )
+}
+
+function CancelHelp({ order }: { order: Order }) {
+  const { seller, error, retry } = useSeller()
+  const phone = seller?.customer_care_phone
+  const email = seller?.customer_care_email
+  return (
+    <>
+      <p>
+        {`This order is ${order.status_display.toLowerCase()}, so it cannot be cancelled here. `}
+        {`To get help, contact the mill and give your order number ${order.code}.`}
+      </p>
+      {(phone || email) && (
+        <dl className="order-facts">
+          {phone && (
+            <Fact label="Phone"><a className="text-link" href={`tel:${phone.replace(/\s/g, '')}`}>{phone}</a></Fact>
+          )}
+          {email && <Fact label="Email"><a className="text-link" href={`mailto:${email}`}>{email}</a></Fact>}
+        </dl>
+      )}
+      {error && (
+        <>
+          <p role="alert">The phone number and email could not be loaded.</p>
+          <button className="btn ghost" type="button" onClick={retry}>Try again</button>
+        </>
+      )}
     </>
   )
 }
