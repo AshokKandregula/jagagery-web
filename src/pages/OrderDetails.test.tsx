@@ -190,6 +190,14 @@ describe('<OrderDetails>', () => {
     expect(screen.queryByText('Test Mill')).not.toBeInTheDocument()
   })
 
+  it('leaves out what the report of a lot does not say', async () => {
+    vi.mocked(fetchCertificate).mockResolvedValueOnce({ ...certificate, best_before: '', farms: '', moisture_pct: '', lab: '' })
+    host()
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'See certificate of lot AJ-1' }))
+    const facts = within(screen.getByLabelText('Lot AJ-1')).getAllByRole('term').map((term) => term.textContent)
+    expect(facts).toEqual(['Pressed', 'Mill', 'Sulphur'])
+  })
+
   it('offers payment for an unpaid order and then opens its page', async () => {
     const user = userEvent.setup()
     vi.mocked(fetchOrder).mockResolvedValue({ ...order, status: 'PENDING', payment_method: 'UPI' })
