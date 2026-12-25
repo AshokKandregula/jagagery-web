@@ -2,6 +2,19 @@ import { useState } from 'react'
 import { fetchCertificate, type Certificate } from '../api/client'
 import { formatDay } from '../orders/orderFacts'
 
+/** What the lot's report and origin record say. A fact they do not have is left out. */
+function factsOf(certificate: Certificate) {
+  return [
+    ['Pressed', certificate.pressed_on && formatDay(certificate.pressed_on)],
+    ['Best before', certificate.best_before && formatDay(certificate.best_before)],
+    ['Mill', certificate.mill],
+    ['Farms', certificate.farms],
+    ['Sulphur', certificate.sulphur],
+    ['Moisture', certificate.moisture_pct && `${certificate.moisture_pct}%`],
+    ['Lab', certificate.lab],
+  ].filter(([, value]) => value)
+}
+
 /** A lot, and its certificate when the customer asks for it. */
 export function LotCertificate({ lot }: { lot: string }) {
   const [certificate, setCertificate] = useState<Certificate | null>(null)
@@ -39,13 +52,7 @@ export function LotCertificate({ lot }: { lot: string }) {
       {error && <div className="error" role="alert">{error}</div>}
       {certificate && isOpen && (
         <dl className="order-facts" aria-label={`Lot ${lot}`}>
-          <div><dt>Pressed</dt><dd>{formatDay(certificate.pressed_on)}</dd></div>
-          <div><dt>Best before</dt><dd>{formatDay(certificate.best_before)}</dd></div>
-          <div><dt>Mill</dt><dd>{certificate.mill}</dd></div>
-          <div><dt>Farms</dt><dd>{certificate.farms}</dd></div>
-          <div><dt>Sulphur</dt><dd>{certificate.sulphur}</dd></div>
-          <div><dt>Moisture</dt><dd>{certificate.moisture_pct}%</dd></div>
-          <div><dt>Lab</dt><dd>{certificate.lab}</dd></div>
+          {factsOf(certificate).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
       )}
     </div>
