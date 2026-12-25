@@ -118,16 +118,43 @@ async function reach(
   }
 }
 
+// Only `detail` and list strings are customer text; other bare strings may be machine codes.
+function serverMessages(body: unknown): string[] {
+  if (Array.isArray(body)) {
+    return body.flatMap((entry: unknown) => (typeof entry === 'string' ? readableText(entry) : serverMessages(entry)))
+  }
+  if (typeof body !== 'object' || body === null) return []
+  if ('detail' in body) return serverMessages([body.detail])
+  return Object.values(body).flatMap(serverMessages)
+}
+
+function readableText(raw: string): string[] {
+  const text = raw.trim()
+  return text === '' || text.startsWith('<') || text.includes('\n') ? [] : [text]
+}
+
+function joinSentences(messages: string[]): string {
+  const unique = [...new Set(messages)]
+  if (unique.length < 2) return unique.join('')
+  return unique.map((text) => (/[.!?]$/.test(text) ? text : `${text}.`)).join(' ')
+}
+
 async function detailOf(res: Response, fallback: string): Promise<string> {
   try {
-    const data = await res.json()
-    return (data && data.detail) || fallback
+    return joinSentences(serverMessages(await res.json())) || fallback
   } catch {
     return fallback
   }
 }
 
-/** The customer is signed out, or their sign-in is no longer valid. */
+/** No code was sent: a limit was reached. */
+export class SignInLimitError extends Error {
+  constructor(message: string, readonly retryAfter: number) {
+    super(message)
+  }
+}
+
+/** The server no longer knows this session: the customer has to sign in again. */
 export class SignedOutError extends Error {}
 
 /** The error for a refused read of the customer's own orders. */
@@ -139,13 +166,26 @@ async function refusal(res: Response, fallback: string): Promise<Error> {
   return new Error(await detailOf(res, fallback))
 }
 
-export async function requestOtp(phone: string): Promise<void> {
-  const res = await fetch('/api/auth/otp/request/', {
+const RESEND_WAIT_SECONDS = 30   // for a server that does not say it
+const SIGN_OUT_PATIENCE_MS = 10_000
+
+/** Sends a code; resolves to the seconds until another one can be asked for. */
+export async function requestOtp(phone: string): Promise<number> {
+  const res = await reach('/api/auth/otp/request/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone }),
   })
+  if (res.status === 429) {
+    // A proxy in front of the shop can answer 429 too, without our JSON.
+    const limit: { detail?: string; retry_after?: number } = await res.json().catch(() => ({}))
+    throw new SignInLimitError(
+      limit.detail ?? 'Could not send the code. Please try again later.', limit.retry_after ?? RESEND_WAIT_SECONDS,
+    )
+  }
   if (!res.ok) throw new Error(await detailOf(res, 'Could not send the code.'))
+  const sent: { resend_in?: number } = await res.json()
+  return sent.resend_in ?? RESEND_WAIT_SECONDS
 }
 
 export async function verifyOtp(
@@ -154,7 +194,7 @@ export async function verifyOtp(
   consentFulfilment: boolean,
   consentMarketing: boolean,
 ): Promise<{ token: string; customer: Customer }> {
-  const res = await fetch('/api/auth/otp/verify/', {
+  const res = await reach('/api/auth/otp/verify/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -165,6 +205,23 @@ export async function verifyOtp(
   })
   if (!res.ok) throw new Error(await detailOf(res, 'That code did not work.'))
   return res.json()
+}
+
+export async function fetchMe(): Promise<Customer> {
+  const res = await reach('/api/auth/me/', { headers: authHeaders() })
+  if (res.status === 401) throw new SignedOutError('Your session has ended. Please sign in again.')
+  if (!res.ok) throw new Error(await detailOf(res, 'Could not load your account.'))
+  return res.json()
+}
+
+/** Forgets the session here at once, and ends it on the server. Throws when the server did not confirm that. */
+export async function signOut(): Promise<void> {
+  const headers = authHeaders()
+  clearToken()
+  const res = await reach('/api/auth/sign-out/', {
+    method: 'POST', headers, signal: AbortSignal.timeout(SIGN_OUT_PATIENCE_MS),
+  })
+  if (!res.ok && res.status !== 401) throw new Error(await detailOf(res, 'Could not sign out.'))
 }
 
 // --- Orders (checkout + read) ----------------------------------------------

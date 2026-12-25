@@ -33,7 +33,6 @@ export function ProductCard({ product, index }: { product: Product; index?: numb
       <div className="card-meta"><span className="sku">NO. {String(index ?? product.id).padStart(2, '0')} · {variant?.sku ?? product.jaggery_type_display}</span>{lot && <span>Lot {lot.code}</span>}</div>
       <h3><Link to={`/shop/${product.id}`}>{product.name}</Link></h3>
       <p className="desc">{product.subtitle || product.description || 'Slow-set, iron-boiled, single origin.'}</p>
-      <div className="rating" aria-label={`${product.rating} out of 5 from ${product.review_count} reviews`}>★ {product.rating} <span>({product.review_count})</span></div>
       {variant && (
         <div className="price">
           ₹ {Number(variant.price).toFixed(0)}
