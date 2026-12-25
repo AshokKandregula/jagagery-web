@@ -21,6 +21,8 @@ export interface CartItem {
 // the source of truth; this just previews the number in the bag).
 export const FREE_SHIP_THRESHOLD = 799
 export const SHIPPING_FLAT = 49
+// Mirrors payments.models: the server adds it to the payment of a cash order.
+const COD_HANDLING_FEE = 25
 
 export const subtotal = (items: CartItem[]): number =>
   items.reduce((sum, i) => sum + Number(i.price) * i.quantity, 0)
@@ -30,6 +32,9 @@ export const itemCount = (items: CartItem[]): number =>
 
 export const shippingFor = (sub: number): number =>
   sub >= FREE_SHIP_THRESHOLD || sub === 0 ? 0 : SHIPPING_FLAT
+
+export const codFeeFor = (paymentMethod: string): number =>
+  paymentMethod === 'COD' ? COD_HANDLING_FEE : 0
 
 // GST preview: Σ price × quantity × rate ÷ 100. It ignores coupons (the server applies
 // the discount, then the tax, at checkout), so screens label it "estimated" and it is

@@ -108,7 +108,7 @@ export class ConnectionError extends Error {}
 
 /** fetch throws a TypeError such as "Failed to fetch"; the customer gets words instead. */
 async function reach(
-  url: string, init: RequestInit,
+  url: string, init?: RequestInit,
   words = 'We could not reach the shop. Check your connection and try again.',
 ): Promise<Response> {
   try {
@@ -118,22 +118,74 @@ async function reach(
   }
 }
 
+// Only `detail` and list strings are customer text; other bare strings may be machine codes.
+function serverMessages(body: unknown): string[] {
+  if (Array.isArray(body)) {
+    return body.flatMap((entry: unknown) => (typeof entry === 'string' ? readableText(entry) : serverMessages(entry)))
+  }
+  if (typeof body !== 'object' || body === null) return []
+  if ('detail' in body) return serverMessages([body.detail])
+  return Object.values(body).flatMap(serverMessages)
+}
+
+function readableText(raw: string): string[] {
+  const text = raw.trim()
+  return text === '' || text.startsWith('<') || text.includes('\n') ? [] : [text]
+}
+
+function joinSentences(messages: string[]): string {
+  const unique = [...new Set(messages)]
+  if (unique.length < 2) return unique.join('')
+  return unique.map((text) => (/[.!?]$/.test(text) ? text : `${text}.`)).join(' ')
+}
+
 async function detailOf(res: Response, fallback: string): Promise<string> {
   try {
-    const data = await res.json()
-    return (data && data.detail) || fallback
+    return joinSentences(serverMessages(await res.json())) || fallback
   } catch {
     return fallback
   }
 }
 
-export async function requestOtp(phone: string): Promise<void> {
-  const res = await fetch('/api/auth/otp/request/', {
+/** No code was sent: a limit was reached. */
+export class SignInLimitError extends Error {
+  constructor(message: string, readonly retryAfter: number) {
+    super(message)
+  }
+}
+
+/** The server no longer knows this session: the customer has to sign in again. */
+export class SignedOutError extends Error {}
+
+/** The error for a refused read of the customer's own orders. */
+async function refusal(res: Response, fallback: string): Promise<Error> {
+  if (res.status === 401) {
+    clearToken()
+    return new SignedOutError('Please sign in to see your orders.')
+  }
+  return new Error(await detailOf(res, fallback))
+}
+
+const RESEND_WAIT_SECONDS = 30   // for a server that does not say it
+const SIGN_OUT_PATIENCE_MS = 10_000
+
+/** Sends a code; resolves to the seconds until another one can be asked for. */
+export async function requestOtp(phone: string): Promise<number> {
+  const res = await reach('/api/auth/otp/request/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone }),
   })
+  if (res.status === 429) {
+    // A proxy in front of the shop can answer 429 too, without our JSON.
+    const limit: { detail?: string; retry_after?: number } = await res.json().catch(() => ({}))
+    throw new SignInLimitError(
+      limit.detail ?? 'Could not send the code. Please try again later.', limit.retry_after ?? RESEND_WAIT_SECONDS,
+    )
+  }
   if (!res.ok) throw new Error(await detailOf(res, 'Could not send the code.'))
+  const sent: { resend_in?: number } = await res.json()
+  return sent.resend_in ?? RESEND_WAIT_SECONDS
 }
 
 export async function verifyOtp(
@@ -142,7 +194,7 @@ export async function verifyOtp(
   consentFulfilment: boolean,
   consentMarketing: boolean,
 ): Promise<{ token: string; customer: Customer }> {
-  const res = await fetch('/api/auth/otp/verify/', {
+  const res = await reach('/api/auth/otp/verify/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -153,6 +205,23 @@ export async function verifyOtp(
   })
   if (!res.ok) throw new Error(await detailOf(res, 'That code did not work.'))
   return res.json()
+}
+
+export async function fetchMe(): Promise<Customer> {
+  const res = await reach('/api/auth/me/', { headers: authHeaders() })
+  if (res.status === 401) throw new SignedOutError('Your session has ended. Please sign in again.')
+  if (!res.ok) throw new Error(await detailOf(res, 'Could not load your account.'))
+  return res.json()
+}
+
+/** Forgets the session here at once, and ends it on the server. Throws when the server did not confirm that. */
+export async function signOut(): Promise<void> {
+  const headers = authHeaders()
+  clearToken()
+  const res = await reach('/api/auth/sign-out/', {
+    method: 'POST', headers, signal: AbortSignal.timeout(SIGN_OUT_PATIENCE_MS),
+  })
+  if (!res.ok && res.status !== 401) throw new Error(await detailOf(res, 'Could not sign out.'))
 }
 
 // --- Orders (checkout + read) ----------------------------------------------
@@ -168,7 +237,7 @@ export interface OrderItemRead {
 }
 export interface Order {
   id: number; code: string; status: string; status_display: string; payment_method: string
-  ship_name: string; ship_city: string; ship_state: string
+  ship_name: string; ship_phone: string; ship_line: string; ship_city: string; ship_pincode: string; ship_state: string
   subtotal: string; discount: string; shipping: string; tax?: string; total: string; coupon_code: string
   reserved_kg: string; items: OrderItemRead[]; created_at: string
   // Set while an online order is unpaid; null once paid. Optional: an older backend omits it.
@@ -195,7 +264,76 @@ export async function createOrder(payload: CheckoutInput): Promise<Order> {
 
 export async function fetchOrder(id: number): Promise<Order> {
   const res = await reach(`/api/orders/${id}/`, { headers: authHeaders() })
-  if (!res.ok) throw new Error(await detailOf(res, `Could not load order ${id}.`))
+  if (!res.ok) throw await refusal(res, `Could not load order ${id}.`)
+  return res.json()
+}
+
+// --- Order history -----------------------------------------------------------
+// contract: PaymentStateEnum
+export type PaymentState = 'PAID' | 'CHECKING_PAYMENT' | 'AWAITING_PAYMENT' | 'PAYMENT_EXPIRED'
+  | 'DUE_ON_DELIVERY' | 'PAID_ON_DELIVERY' | 'NOT_PAID'
+
+// contract: OrderHistoryProduct
+export interface OrderHistoryProduct {
+  name: string
+  form: string
+  form_display: string
+  pack_size_grams: number
+  quantity: number
+}
+
+// contract: OrderHistoryRow
+export interface OrderHistoryRow {
+  id: number
+  code: string
+  created_at: string
+  status: string
+  status_display: string
+  payment_method: string
+  payment_due_at: string | null
+  payment_state: PaymentState
+  payment_state_display: string
+  // What the customer pays, the cash on delivery fee included.
+  amount: string
+  products: OrderHistoryProduct[]
+}
+
+// contract: OrderHistoryPage
+export interface OrderHistoryPage {
+  results: OrderHistoryRow[]
+  next_before: number | null
+}
+
+// contract: OrderRefund
+export interface OrderRefund {
+  amount: string
+  status: 'ON_ITS_WAY' | 'SENT_BACK'
+  status_display: string
+  created_at: string
+}
+
+// contract: OrderPayment
+export interface OrderPayment {
+  payment_state: PaymentState
+  payment_state_display: string
+  amount: string
+  handling_fee: string
+  paid_at: string | null
+  reference: string
+  refunds: OrderRefund[]
+}
+
+/** Your own orders, newest first. `before` continues from the last page's `next_before`. */
+export async function fetchOrderHistory(before?: number): Promise<OrderHistoryPage> {
+  const query = before === undefined ? '' : `?${new URLSearchParams({ before: String(before) }).toString()}`
+  const res = await reach(`/api/order-history/${query}`, { headers: authHeaders() })
+  if (!res.ok) throw await refusal(res, 'Could not load your orders.')
+  return res.json()
+}
+
+export async function fetchOrderPayment(orderId: number): Promise<OrderPayment> {
+  const res = await reach(`/api/orders/${orderId}/payment/`, { headers: authHeaders() })
+  if (!res.ok) throw await refusal(res, 'Could not load how this order is paid.')
   return res.json()
 }
 
@@ -265,8 +403,8 @@ export interface Tracking {
 }
 
 export async function fetchTracking(orderId: number): Promise<Tracking> {
-  const res = await fetch(`/api/orders/${orderId}/tracking/`, { headers: authHeaders() })
-  if (!res.ok) throw new Error(await detailOf(res, 'Could not load tracking.'))
+  const res = await reach(`/api/orders/${orderId}/tracking/`, { headers: authHeaders() })
+  if (!res.ok) throw await refusal(res, 'Could not load tracking.')
   return res.json()
 }
 
@@ -278,7 +416,7 @@ export interface Certificate {
 }
 
 export async function fetchCertificate(lot: string): Promise<Certificate> {
-  const res = await fetch(`/api/batches/${encodeURIComponent(lot)}/certificate/`)
+  const res = await reach(`/api/batches/${encodeURIComponent(lot)}/certificate/`)
   if (!res.ok) throw new Error(await detailOf(res, 'Certificate is not ready yet.'))
   return res.json()
 }
