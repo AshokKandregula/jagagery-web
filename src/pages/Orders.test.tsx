@@ -188,6 +188,9 @@ describe('<Orders>', () => {
     host()
     expect(await screen.findByRole('heading', { name: 'No orders yet.' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Shop this harvest' })).toHaveAttribute('href', '/shop')
+    // Not every order gets a parcel, and not every lot has a certificate.
+    expect(screen.getByText('Your orders will be here, each with its price and status.')).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/certificate|parcel/i)
   })
 
   it('shows a failed load and not an empty list, and tries again', async () => {

@@ -67,7 +67,7 @@ export function Orders() {
       <section className="container page-top orders-page">
         <div className="state-panel">
           <h1>No orders yet.</h1>
-          <p>Your orders, their parcels and their certificates will be here.</p>
+          <p>Your orders will be here, each with its price and status.</p>
           <Link to="/shop" className="btn">Shop this harvest</Link>
         </div>
       </section>
