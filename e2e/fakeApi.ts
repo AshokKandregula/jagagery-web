@@ -36,6 +36,7 @@ function defaultRoutes(): Map<string, Handler> {
     ['POST /api/auth/sign-out/', () => ({ status: 204 })],
     ['POST /api/orders/', created(data.placedOrder)],
     [`GET /api/orders/${data.placedOrder.id}/`, ok(data.placedOrder)],
+    [`GET /api/orders/${data.placedOrder.id}/payment/`, ok(data.paidOrderPayment)],
     ['GET /api/order-history/', ok({ results: [data.unpaidRow], next_before: data.unpaidRow.id })],
     [`GET /api/order-history/?before=${data.unpaidRow.id}`, ok({ results: [data.cashRow], next_before: null })],
     [`GET /api/orders/${data.unpaidRow.id}/`, ok(data.lateOrder)],

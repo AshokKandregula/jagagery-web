@@ -1,6 +1,6 @@
 import { expect, test } from './fakeApi'
-import { paidPayment, pendingPayment, placedOrder, proof, unpaidOrder } from './fixtures'
-import { addBlocksToBag, fillAddress, reachReview, signIn, snap } from './journey'
+import { cashDuePayment, paidPayment, pendingPayment, placedCashOrder, placedOrder, proof, unpaidOrder } from './fixtures'
+import { addBlocksToBag, fillAddress, reachReview, signIn, snap, summaryCard, summaryRow } from './journey'
 
 const confirmRoute = `POST /api/payments/${pendingPayment.id}/confirm/`
 const orderRoute = `GET /api/orders/${placedOrder.id}/`
@@ -44,6 +44,22 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
       await page.getByRole('button', { name: 'Pay now · ₹389.20' }).click()
       await expect(page.getByText('Order confirmed')).toBeVisible()
       expect(api.calls(confirmRoute)).toEqual([proof])
+    })
+
+    test('an amount that cannot be loaded is not guessed, and can be asked for again', async ({ page, api }, testInfo) => {
+      api.set(orderRoute, () => ({ status: 200, body: placedCashOrder }))
+      api.set(`${orderRoute}payment/`, () => ({ status: 500 }))
+      await signIn(page)
+      await page.goto(`/order/${placedOrder.id}`)
+      await expect(page.getByRole('alert')).toContainText('The amount could not be loaded.')
+      await expect(page.getByRole('heading', { name: placedOrder.code })).toBeVisible()
+      await expect(page.getByText('₹427.00')).toHaveCount(0)
+      await snap(page, testInfo, 'amount-not-loaded')
+
+      api.set(`${orderRoute}payment/`, () => ({ status: 200, body: cashDuePayment }))
+      await page.getByRole('button', { name: 'Try again' }).click()
+      await expect(summaryRow(summaryCard(page, 'In your order'), 'Total')).toContainText('₹452.00')
+      await snap(page, testInfo, 'amount-loaded')
     })
   })
 }

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './fakeApi'
 import {
   cancelledCancellation, cashOrder, cashPayment, cashRow, cashTracking, lateCancellation, lateOrder, latePayment,
-  TEST_OTP, TEST_PHONE_DIGITS, unpaidRow,
+  paidOrderPayment, TEST_OTP, TEST_PHONE_DIGITS, unpaidRow,
 } from './fixtures'
 import { snap } from './journey'
 
@@ -51,9 +51,11 @@ for (const size of [
     test('an unpaid order is paid from the list', async ({ page, api }) => {
       await signInFromOrders(page)
       api.set(`GET /api/orders/${unpaidRow.id}/`, () => ({ status: 200, body: { ...lateOrder, payment_due_at: null } }))
+      api.set(`GET /api/orders/${unpaidRow.id}/payment/`, () => ({ status: 200, body: paidOrderPayment }))
       await page.getByRole('button', { name: 'Pay now · ₹389.20' }).click()
       await expect(page.getByText('Order confirmed')).toBeVisible()
       await expect(page.getByRole('heading', { name: unpaidRow.code })).toBeVisible()
+      await expect(page.getByText('Total paid')).toBeVisible()
       expect(api.calls('POST /api/payments/')).toEqual([{ order: unpaidRow.id }])
     })
 

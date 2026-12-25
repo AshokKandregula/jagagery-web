@@ -65,6 +65,7 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
       await page.goto(`/order/${placedOrder.id}`)
       await expect(page.getByRole('heading', { name: placedOrder.code })).toBeVisible()
       await expect(page.getByText('Verified lot')).toBeVisible()
+      await expect(page.getByText('Total paid')).toBeVisible()
     },
   },
 ]

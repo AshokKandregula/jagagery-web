@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as client from '../api/client'
-import type { Order, Product } from '../api/client'
+import type { Order, OrderPayment, Product } from '../api/client'
 import { CartProvider } from '../cart/CartContext'
 import { BagRevamp } from './BagRevamp'
 import { CheckoutRevamp } from './CheckoutRevamp'
@@ -59,6 +59,10 @@ vi.mock('../api/client', async () => {
     fetchProduct: vi.fn(async () => product),
     fetchProducts: vi.fn(async () => [product]),
     fetchOrder: vi.fn(async () => order),
+    fetchOrderPayment: vi.fn(async (): Promise<OrderPayment> => ({
+      payment_state: 'PAID', payment_state_display: 'Paid', amount: order.total, handling_fee: '0.00',
+      paid_at: order.created_at, reference: 'pay_1', refunds: [],
+    })),
     fetchSeller: vi.fn(async () => { throw new Error('not under test') }),
     getToken: vi.fn(() => 'signed-in'),
     createOrder: vi.fn(),
@@ -280,7 +284,7 @@ describe('confirmation: GST from the server', () => {
   it('shows order.tax as returned, above Total paid', async () => {
     host(<ConfirmationRevamp />, '/order/7', '/order/:id')
 
-    const card = (await screen.findByRole('heading', { name: 'In your order' })).closest('aside')!
+    const card = (await screen.findByText('Total paid')).closest('aside')!
     expect(rowLabels(card).slice(-3)).toEqual(['Shipping', 'GST', 'Total paid'])
     expect(rowValue(card, 'GST')).toBe('₹18.00')
     expect(rowValue(card, 'Total paid')).toBe('₹427.00')
@@ -291,7 +295,7 @@ describe('confirmation: GST from the server', () => {
     order = older
     host(<ConfirmationRevamp />, '/order/7', '/order/:id')
 
-    const card = (await screen.findByRole('heading', { name: 'In your order' })).closest('aside')!
+    const card = (await screen.findByText('Total paid')).closest('aside')!
     expect(rowValue(card, 'GST')).toBe('₹0.00')
     expect(rowValue(card, 'Total paid')).toBe('₹409.00')
   })

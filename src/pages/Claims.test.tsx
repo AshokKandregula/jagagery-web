@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchCertificate, fetchProducts, fetchSeller, type Certificate, type CurrentLot, type Order, type Product, type Tracking } from '../api/client'
+import { fetchCertificate, fetchProducts, fetchSeller, type Certificate, type CurrentLot, type Order, type OrderPayment, type Product, type Tracking } from '../api/client'
 import { AppShell } from '../AppShell'
 import { CartProvider } from '../cart/CartContext'
 import { BagRevamp } from './BagRevamp'
@@ -73,6 +73,10 @@ vi.mock('../api/client', async () => {
     fetchProduct: vi.fn(async () => product),
     fetchProducts: vi.fn(async () => [product]),
     fetchOrder: vi.fn(async () => order),
+    fetchOrderPayment: vi.fn(async (): Promise<OrderPayment> => ({
+      payment_state: 'PAID', payment_state_display: 'Paid', amount: order.total, handling_fee: '0.00',
+      paid_at: order.created_at, reference: 'pay_1', refunds: [],
+    })),
     fetchCertificate: vi.fn(),
     fetchSeller: vi.fn(async () => ({
       packer_name: '', packer_address: '', customer_care_phone: '', customer_care_email: '', fssai_licence: '',

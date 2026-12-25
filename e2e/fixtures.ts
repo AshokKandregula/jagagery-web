@@ -156,6 +156,23 @@ export const paidPayment: PaymentRead = {
   ...pendingPayment, status: 'PAID', paid_at: '2026-12-01T09:30:05+05:30', provider_ref: 'pay_e2e', checkout: null,
 }
 
+// OrderPayment: of the order above once paid, and of the same bag without a coupon in cash.
+export const paidOrderPayment: OrderPayment = {
+  payment_state: 'PAID', payment_state_display: 'Paid', amount: placedOrder.total, handling_fee: '0.00',
+  paid_at: '2026-12-01T09:30:05+05:30', reference: 'pay_e2e', refunds: [], cash_on_delivery_amount: null,
+}
+export const placedCashOrder: Order = {
+  ...placedOrder, payment_method: 'COD', coupon_code: '', discount: '0.00', tax: '18.00', total: '427.00',
+  items: [{ ...placedOrder.items[0], taxable_value: '360.00', tax_amount: '18.00' }],
+}
+export const startedCashPayment: PaymentRead = {
+  ...pendingPayment, provider: 'COD', handling_fee: '25.00', amount: '452.00', checkout: null,
+}
+export const cashDuePayment: OrderPayment = {
+  payment_state: 'DUE_ON_DELIVERY', payment_state_display: 'To pay in cash on delivery',
+  amount: '452.00', handling_fee: '25.00', paid_at: null, reference: '', refunds: [], cash_on_delivery_amount: null,
+}
+
 export const certificate: Certificate = {
   lot: lot.code,
   pressed_on: lot.pressed_on,
