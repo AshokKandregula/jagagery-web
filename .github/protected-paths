@@ -7,4 +7,5 @@ src/pages/Checkout.tsx
 src/pages/CheckoutRevamp.tsx
 src/pages/Confirmation*.tsx
 src/cart/cartMath.ts
+src/payments/*
 .github/*

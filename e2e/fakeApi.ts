@@ -29,10 +29,24 @@ function defaultRoutes(): Map<string, Handler> {
     ['GET /api/products/', ok(data.products)],
     ...data.products.map((product): [string, Handler] => [`GET /api/products/${product.id}/`, ok(product)]),
     ['GET /api/offers/', ok(data.offers)],
-    ['POST /api/auth/otp/request/', created()],
+    ['POST /api/auth/otp/request/', created({ detail: 'OTP sent.', expires_in: 300, resend_in: 30 })],
     ['POST /api/auth/otp/verify/', ok({ token: data.TEST_TOKEN, customer: data.customer })],
+    ['GET /api/auth/me/', ok(data.customer)],
+    ['POST /api/auth/sign-out/', () => ({ status: 204 })],
     ['POST /api/orders/', created(data.placedOrder)],
     [`GET /api/orders/${data.placedOrder.id}/`, ok(data.placedOrder)],
+    ['GET /api/order-history/', ok({ results: [data.unpaidRow], next_before: data.unpaidRow.id })],
+    [`GET /api/order-history/?before=${data.unpaidRow.id}`, ok({ results: [data.cashRow], next_before: null })],
+    [`GET /api/orders/${data.unpaidRow.id}/`, ok(data.lateOrder)],
+    [`GET /api/orders/${data.unpaidRow.id}/payment/`, ok(data.latePayment)],
+    [`GET /api/orders/${data.unpaidRow.id}/tracking/`, ok({ ...data.cashTracking, shipment: null })],
+    [`GET /api/orders/${data.unpaidRow.id}/cancellation/`, ok(data.lateCancellation)],
+    [`POST /api/orders/${data.unpaidRow.id}/cancellation/`, ok(data.cancelledCancellation)],
+    [`POST /api/orders/${data.unpaidRow.id}/cash-on-delivery/`, ok(data.cashPayment)],
+    [`GET /api/orders/${data.cashRow.id}/cancellation/`, ok(data.shippedCancellation)],
+    [`GET /api/orders/${data.cashRow.id}/`, ok(data.cashOrder)],
+    [`GET /api/orders/${data.cashRow.id}/payment/`, ok(data.cashPayment)],
+    [`GET /api/orders/${data.cashRow.id}/tracking/`, ok(data.cashTracking)],
     ['GET /api/payments/options/', ok({ is_online_available: true })],
     ['POST /api/payments/', created(data.pendingPayment)],
     [`POST /api/payments/${data.pendingPayment.id}/confirm/`, ok(data.paidPayment)],
@@ -56,7 +70,8 @@ const RAZORPAY_SCRIPT = `
   }`
 
 // Like the real API, these need `Authorization: Token <key>`.
-const needsToken = (path: string) => path.startsWith('/api/orders/')
+const needsToken = (path: string) => path.startsWith('/api/orders/') || path.startsWith('/api/order-history/')
+  || ['/api/auth/me/', '/api/auth/sign-out/'].includes(path)
   || (path.startsWith('/api/payments/') && path !== '/api/payments/options/')
 
 export const test = base.extend<{ api: FakeApi }>({
