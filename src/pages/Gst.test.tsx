@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as client from '../api/client'
-import type { Order, Product } from '../api/client'
+import type { Order, OrderPayment, Product } from '../api/client'
 import { CartProvider } from '../cart/CartContext'
 import { BagRevamp } from './BagRevamp'
 import { CheckoutRevamp } from './CheckoutRevamp'
@@ -29,14 +29,14 @@ const productWith = (gst_rate?: string): Product => ({
   ...(gst_rate === undefined ? {} : { gst_rate }),
   variants: [{
     id: 3, sku: 'VAJ-SUG-BLK-500', form: 'BLOCK', form_display: 'Block',
-    pack_size_grams: 500, price: '180.00', mrp: '210.00', is_sample: false,
+    pack_size_grams: 500, price: '180.00', mrp: '210.00', unit_price_per_kg: '360.00', is_sample: false,
     is_active: true, is_available: true, available_quantity: 12, current_lot: lot,
   }],
 })
 
 const orderWith = (over: Partial<Order> = {}): Order => ({
   id: 7, code: 'VAJ-0007', status: 'PAID', status_display: 'Paid', payment_method: 'UPI',
-  ship_name: 'Lakshmi', ship_city: 'Vizag', ship_state: 'Andhra Pradesh',
+  ship_name: 'Lakshmi', ship_phone: '+919000000001', ship_line: '1 Test Street', ship_city: 'Vizag', ship_pincode: '531001', ship_state: 'Andhra Pradesh',
   subtotal: '360.00', discount: '0.00', shipping: '49.00', tax: '18.00', total: '427.00',
   coupon_code: '', reserved_kg: '1.00', created_at: '2026-01-01T00:00:00Z',
   items: [{
@@ -59,6 +59,11 @@ vi.mock('../api/client', async () => {
     fetchProduct: vi.fn(async () => product),
     fetchProducts: vi.fn(async () => [product]),
     fetchOrder: vi.fn(async () => order),
+    fetchOrderPayment: vi.fn(async (): Promise<OrderPayment> => ({
+      payment_state: 'PAID', payment_state_display: 'Paid', amount: order.total, handling_fee: '0.00',
+      paid_at: order.created_at, reference: 'pay_1', refunds: [],
+    })),
+    fetchSeller: vi.fn(async () => { throw new Error('not under test') }),
     getToken: vi.fn(() => 'signed-in'),
     createOrder: vi.fn(),
     startPayment: vi.fn(),
@@ -189,6 +194,15 @@ describe('checkout: GST estimate', () => {
     await goToReview({ cod: true })
 
     expect(screen.getByRole('button', { name: 'Place COD order · ₹452' })).toBeInTheDocument()   // 427 + 25
+    const card = summary('Your order')
+    expect(rowLabels(card).slice(-3)).toEqual(['GST (estimated)', 'Cash handling fee', 'Preview total'])
+    expect(rowValue(card, 'Cash handling fee')).toBe('₹25')
+    expect(rowValue(card, 'Preview total')).toBe('₹452')
+
+    await userEvent.click(screen.getByRole('button', { name: '← Change payment' }))
+    await userEvent.click(screen.getByRole('radio', { name: /UPI/ }))
+    expect(within(card).queryByText('Cash handling fee')).not.toBeInTheDocument()
+    expect(rowValue(card, 'Preview total')).toBe('₹427')
   })
 
   it('shows paise in the summary and on the pay button when the estimate is not a whole rupee', async () => {
@@ -260,6 +274,9 @@ describe('checkout: GST estimate', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Review order' }))
 
     expect(screen.getByRole('button', { name: 'Place COD order · ₹425.50' })).toBeInTheDocument()   // 400.50 + 25
+    const card = summary('Your order')
+    expect(rowValue(card, 'Cash handling fee')).toBe('₹25.00')
+    expect(rowValue(card, 'Order total')).toBe('₹425.50')
   })
 })
 
@@ -267,7 +284,7 @@ describe('confirmation: GST from the server', () => {
   it('shows order.tax as returned, above Total paid', async () => {
     host(<ConfirmationRevamp />, '/order/7', '/order/:id')
 
-    const card = (await screen.findByRole('heading', { name: 'In your order' })).closest('aside')!
+    const card = (await screen.findByText('Total paid')).closest('aside')!
     expect(rowLabels(card).slice(-3)).toEqual(['Shipping', 'GST', 'Total paid'])
     expect(rowValue(card, 'GST')).toBe('₹18.00')
     expect(rowValue(card, 'Total paid')).toBe('₹427.00')
@@ -278,7 +295,7 @@ describe('confirmation: GST from the server', () => {
     order = older
     host(<ConfirmationRevamp />, '/order/7', '/order/:id')
 
-    const card = (await screen.findByRole('heading', { name: 'In your order' })).closest('aside')!
+    const card = (await screen.findByText('Total paid')).closest('aside')!
     expect(rowValue(card, 'GST')).toBe('₹0.00')
     expect(rowValue(card, 'Total paid')).toBe('₹409.00')
   })
@@ -286,15 +303,15 @@ describe('confirmation: GST from the server', () => {
 
 describe('product page: GST caption', () => {
   it.each([
-    ['5.00', '₹360 / kg · + 5% GST'],
-    ['2.50', '₹360 / kg · + 2.5% GST'],
-    ['12.00', '₹360 / kg · + 12% GST'],
-    ['0.00', '₹360 / kg · no GST'],
+    ['5.00', '₹360.00 per kg · + 5% GST'],
+    ['2.50', '₹360.00 per kg · + 2.5% GST'],
+    ['12.00', '₹360.00 per kg · + 12% GST'],
+    ['0.00', '₹360.00 per kg · no GST'],
   ])('rate %s reads "%s"', async (rate, caption) => {
     product = productWith(rate)
     host(<ProductDetailRevamp />, '/shop/2', '/shop/:id')
 
-    expect(await screen.findByText(caption)).toBeInTheDocument()
+    expect(await screen.findAllByText(caption)).toHaveLength(2) // under the price and on the label
     expect(screen.queryByText(/taxes included/i)).not.toBeInTheDocument()
   })
 
@@ -302,7 +319,7 @@ describe('product page: GST caption', () => {
     product = productWith(undefined)
     host(<ProductDetailRevamp />, '/shop/2', '/shop/:id')
 
-    expect(await screen.findByText('₹360 / kg')).toBeInTheDocument()
+    expect(await screen.findAllByText('₹360.00 per kg')).toHaveLength(2)
     expect(screen.queryByText(/GST/)).not.toBeInTheDocument()
   })
 

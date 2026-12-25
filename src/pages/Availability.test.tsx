@@ -106,6 +106,7 @@ vi.mock('../api/client', async () => {
     ...actual,
     fetchProducts: vi.fn(async () => products),
     fetchProduct: vi.fn(async () => products[1]),
+    fetchSeller: vi.fn(async () => { throw new Error('not under test') }),
   }
 })
 

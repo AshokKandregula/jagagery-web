@@ -25,6 +25,7 @@ skip/delete/weaken a test, `--no-verify`, force-push.
 - `src/pages/Checkout.tsx`, `src/pages/CheckoutRevamp.tsx`
 - `src/pages/Confirmation*.tsx`
 - the totals maths in `src/cart/cartMath.ts`
+- `src/payments/` (all of it)
 - CI fails a PR that changes these or `.github/` until the founder adds the `protected-code-ok` label; never add it yourself
 
 ## Forbidden patterns

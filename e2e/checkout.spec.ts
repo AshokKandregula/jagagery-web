@@ -1,6 +1,8 @@
 import { expect, test } from './fakeApi'
-import { outOfStockError, pendingPayment, placedOrder, products, proof } from './fixtures'
-import { fillAddress, reachReview, shellReady, signIn, snap, summaryCard, summaryRow } from './journey'
+import {
+  cashDuePayment, outOfStockError, pendingPayment, placedCashOrder, placedOrder, products, proof, startedCashPayment,
+} from './fixtures'
+import { addBlocksToBag, fillAddress, reachReview, shellReady, signIn, snap, summaryCard, summaryRow } from './journey'
 
 test.describe('customer checkout journey', () => {
   test('a customer finds a pack, buys two and sees the order the server placed', async ({ page, api }, testInfo) => {
@@ -88,6 +90,31 @@ test.describe('customer checkout journey', () => {
     expect(api.calls(`POST /api/payments/${pendingPayment.id}/confirm/`)).toEqual([proof])
   })
 
+  test('a cash order costs the same on its confirmation as at checkout', async ({ page, api }, testInfo) => {
+    api.set('POST /api/orders/', () => ({ status: 201, body: placedCashOrder }))
+    api.set('POST /api/payments/', () => ({ status: 201, body: startedCashPayment }))
+    api.set(`GET /api/orders/${placedCashOrder.id}/`, () => ({ status: 200, body: placedCashOrder }))
+    api.set(`GET /api/orders/${placedCashOrder.id}/payment/`, () => ({ status: 200, body: cashDuePayment }))
+    await addBlocksToBag(page, 2)
+    await signIn(page)
+    await fillAddress(page)
+    await page.getByRole('button', { name: 'Continue to payment' }).click()
+    await page.getByRole('radio', { name: /Cash on delivery/ }).check()
+    await page.getByRole('button', { name: 'Review order' }).click()
+    const atCheckout = summaryCard(page, 'Your order')
+    await expect(summaryRow(atCheckout, 'Cash handling fee')).toContainText('₹25')
+    await expect(summaryRow(atCheckout, 'Preview total')).toContainText('₹452')
+    await page.getByRole('button', { name: 'Place COD order · ₹452' }).click()
+
+    await expect(page.getByRole('heading', { name: placedCashOrder.code })).toBeVisible()
+    const confirmed = summaryCard(page, 'In your order')
+    await expect(summaryRow(confirmed, 'Cash on delivery fee')).toContainText('₹25.00')
+    await expect(summaryRow(confirmed, 'Total')).toContainText('₹452.00')
+    await expect(page.getByText('Total paid')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Print / save order' })).toBeVisible()
+    await snap(page, testInfo, 'confirmation-cash')
+  })
+
   test('an order the server rejects for stock keeps the customer on checkout with the bag intact', async ({ page, api }, testInfo) => {
     api.set('POST /api/orders/', () => ({ status: 400, body: outOfStockError }))
     await reachReview(page)
@@ -96,10 +123,7 @@ test.describe('customer checkout journey', () => {
 
     const alert = page.getByRole('alert')
     await expect(alert).toContainText('We kept your order details.')
-    // Product defect (tracked): DRF sends the stock reason as a bare list and
-    // `detailOf` reads only `detail`, so the reason is lost and the customer
-    // sees the generic text. This line changes when the client is fixed.
-    await expect(alert).toContainText('Checkout failed.')
+    await expect(alert).toContainText('Classic Jaggery Block 500 g does not have enough sellable stock.')
     await expect(page).toHaveURL(/\/checkout$/)
     await expect(page.getByRole('button', { name: 'Pay securely · ₹427' })).toBeEnabled()
     await expect(page.getByRole('link', { name: /^Bag/ })).toHaveText('Bag 2')
@@ -154,8 +178,7 @@ test.describe('customer checkout journey', () => {
 
     const alert = page.getByRole('alert')
     await expect(alert).toContainText('We kept your order details.')
-    // Same defect as the stock case: the field message is lost by `detailOf`.
-    await expect(alert).toContainText('Checkout failed.')
+    await expect(alert).toContainText('Unknown coupon code.')
     await expect(page).toHaveURL(/\/checkout$/)
     const summary = summaryCard(page, 'Your order')
     await expect(summaryRow(summary, 'Discount')).toHaveCount(0)
