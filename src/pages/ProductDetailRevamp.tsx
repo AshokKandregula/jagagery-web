@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { fetchProduct, type Product } from '../api/client'
+import { fetchProduct, type CurrentLot, type Product } from '../api/client'
 import { useCart } from '../cart/CartContext'
 
 type Tab = 'story' | 'nutrition' | 'traceability'
@@ -82,7 +82,6 @@ export function ProductDetailRevamp() {
         <span className="eyebrow">Single-origin · Anakapalli</span>
         <h1>{product.name}</h1>
         <p className="subtitle">{product.subtitle}</p>
-        <div className="rating large">★ {product.rating} <a href="#reviews">{product.review_count} verified reviews</a></div>
         {variant && <>
           <div className="detail-price"><strong>₹{Number(variant.price).toFixed(0)}</strong><del>₹{Number(variant.mrp).toFixed(0)}</del>{saving > 0 && <span>Save {saving}%</span>}</div>
           <p className="per-kg">₹{Math.round(Number(variant.price) / variant.pack_size_grams * 1000)} / kg{gstCaption}</p>
@@ -116,18 +115,29 @@ export function ProductDetailRevamp() {
       <div role="tablist" aria-label="Product proof"><button role="tab" aria-selected={tab === 'story'} onClick={() => setTab('story')}>What it is</button><button role="tab" aria-selected={tab === 'nutrition'} onClick={() => setTab('nutrition')}>Nutrition</button><button role="tab" aria-selected={tab === 'traceability'} onClick={() => setTab('traceability')}>Traceability</button></div>
       {tab === 'story' && <div className="tab-panel"><h2>Catalog description</h2><p>{product.description}</p></div>}
       {tab === 'nutrition' && <div className="tab-panel nutrition-chips">
-        {Object.entries(product.nutrition).map(([key, value]) => <div key={key}><strong>{String(value)}</strong><span>{key.replace(/_/g, ' ')}</span></div>)}
+        {nutritionFacts(product).map(([key, value]) => <div key={key}><strong>{String(value)}</strong><span>{key.replace(/_/g, ' ')}</span></div>)}
         {lot?.moisture_pct && <div><strong>{lot.moisture_pct}%</strong><span>Lot moisture</span></div>}
-        {Object.keys(product.nutrition).length === 0 && !lot?.moisture_pct && <p>No nutrition values have been published yet.</p>}
+        {nutritionFacts(product).length === 0 && !lot?.moisture_pct && <p>No nutrition values have been published yet.</p>}
       </div>}
       {tab === 'traceability' && (lot ? <div className="tab-panel trace-grid" aria-label={`Proof for lot ${lot.code}`}>
-        {lot.farms && <div><span>01</span><strong>Farm</strong><small>{lot.farms}</small></div>}
-        {lot.mill && <div><span>02</span><strong>Mill</strong><small>{lot.mill}</small></div>}
-        <div><span>03</span><strong>Pressed</strong><small>{lot.pressed_on}</small></div>
-        {lot.lab && <div><span>04</span><strong>Lab report</strong><small>{lot.lab}{lot.sulphur ? ` · sulphur ${lot.sulphur}` : ''}</small></div>}
-        <div><span>05</span><strong>Current allocation</strong><small>{lot.code}</small></div>
+        {traceSteps(lot).map(([title, detail], index) => <div key={title}><span>{`0${index + 1}`}</span><strong>{title}</strong><small>{detail}</small></div>)}
       </div> : <div className="tab-panel state-panel"><h2>No sellable lot for this pack.</h2><p>Lot provenance will appear after current stock is allocated.</p></div>)}
     </div>
-    <section id="reviews" className="review-strip"><span className="eyebrow">What kitchens say</span><h2>“Clean sweetness, and I can finally see where it came from.”</h2><p>Verified buyer · Bengaluru</p></section>
   </section>
+}
+
+/** Sulphur and moisture are lab results of a lot, so a product's own record cannot claim them. */
+function nutritionFacts(product: Product) {
+  return Object.entries(product.nutrition).filter(([key]) => !/sul(ph|f)ur|moisture/i.test(key))
+}
+
+/** What is known about a lot, in order. A step without data is left out. */
+function traceSteps(lot: CurrentLot) {
+  return [
+    ['Farm', lot.farms],
+    ['Mill', lot.mill],
+    ['Pressed', lot.pressed_on],
+    ['Lab report', [lot.lab, lot.sulphur && `sulphur ${lot.sulphur}`].filter(Boolean).join(' · ')],
+    ['Current allocation', lot.code],
+  ].filter(([, detail]) => detail)
 }

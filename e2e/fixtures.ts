@@ -89,8 +89,6 @@ export const offers: Offer[] = [
   { code: 'HARVEST10', percent_off: 10, amount_off: null, min_subtotal: '300.00' },
 ]
 
-// The verify response is { token, customer } (accounts/views.py); the contract
-// still declares it as a bare Customer.
 export const customer: Customer = { id: 31, phone: `+91${TEST_PHONE_DIGITS}`, name: 'Test Customer' }
 
 // Two 500 g blocks with HARVEST10. The server's figures (10% off, GST on the
