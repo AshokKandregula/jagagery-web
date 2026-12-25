@@ -78,6 +78,9 @@ for (const size of SIZES) {
         await screen.open(page)
         await shellReady(page)
         await page.mouse.move(0, 0)
+        // Signing in leaves the page scrolled by chance, and the sticky header is drawn there.
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
         await expect(page).toHaveScreenshot(`${screen.name}-${size.name}.png`, { fullPage: true })
       })
     }
