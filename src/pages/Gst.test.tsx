@@ -189,6 +189,15 @@ describe('checkout: GST estimate', () => {
     await goToReview({ cod: true })
 
     expect(screen.getByRole('button', { name: 'Place COD order · ₹452' })).toBeInTheDocument()   // 427 + 25
+    const card = summary('Your order')
+    expect(rowLabels(card).slice(-3)).toEqual(['GST (estimated)', 'Cash handling fee', 'Preview total'])
+    expect(rowValue(card, 'Cash handling fee')).toBe('₹25')
+    expect(rowValue(card, 'Preview total')).toBe('₹452')
+
+    await userEvent.click(screen.getByRole('button', { name: '← Change payment' }))
+    await userEvent.click(screen.getByRole('radio', { name: /UPI/ }))
+    expect(within(card).queryByText('Cash handling fee')).not.toBeInTheDocument()
+    expect(rowValue(card, 'Preview total')).toBe('₹427')
   })
 
   it('shows paise in the summary and on the pay button when the estimate is not a whole rupee', async () => {
@@ -260,6 +269,9 @@ describe('checkout: GST estimate', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Review order' }))
 
     expect(screen.getByRole('button', { name: 'Place COD order · ₹425.50' })).toBeInTheDocument()   // 400.50 + 25
+    const card = summary('Your order')
+    expect(rowValue(card, 'Cash handling fee')).toBe('₹25.00')
+    expect(rowValue(card, 'Order total')).toBe('₹425.50')
   })
 })
 

@@ -141,6 +141,24 @@ describe('checkout', () => {
     expect(screen.queryByRole('button', { name: /Place COD order/ })).not.toBeInTheDocument()
   })
 
+  it('adds no cash fee to a placed online order when online payment goes away', async () => {
+    const user = userEvent.setup()
+    let answer: (options: { is_online_available: boolean }) => void = () => {}
+    vi.mocked(fetchPaymentOptions).mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    vi.mocked(payForOrder).mockRejectedValue(new Error('The payment was not finished.'))
+    await reachPaymentStep(user)
+    await user.click(screen.getByRole('button', { name: 'Review order' }))
+    await user.click(screen.getByRole('button', { name: /Pay securely/ }))
+    await screen.findByRole('alert')
+
+    answer({ is_online_available: false })
+    await user.click(await screen.findByRole('button', { name: 'Review order' }))
+
+    expect(screen.queryByText('Cash handling fee')).not.toBeInTheDocument()
+    expect(screen.getByText('Order total').parentElement).toHaveTextContent('₹427.00')
+    expect(screen.getByRole('button', { name: 'Pay securely · ₹427' })).toBeInTheDocument()
+  })
+
   it('offers only cash on delivery, and says why, when online payment is not available', async () => {
     const user = userEvent.setup()
     vi.mocked(fetchPaymentOptions).mockResolvedValue({ is_online_available: false })
@@ -155,7 +173,9 @@ describe('checkout', () => {
     }
     expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toBeChecked()
     await user.click(screen.getByRole('button', { name: 'Review order' }))
-    await user.click(screen.getByRole('button', { name: /Place COD order/ }))
+    expect(screen.getByText('Cash handling fee').parentElement).toHaveTextContent('₹25')
+    expect(screen.getByText('Preview total').parentElement).toHaveTextContent('₹452')
+    await user.click(screen.getByRole('button', { name: 'Place COD order · ₹452' }))
     expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ payment_method: 'COD' }))
   })
 })

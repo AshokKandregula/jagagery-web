@@ -29,8 +29,10 @@ function defaultRoutes(): Map<string, Handler> {
     ['GET /api/products/', ok(data.products)],
     ...data.products.map((product): [string, Handler] => [`GET /api/products/${product.id}/`, ok(product)]),
     ['GET /api/offers/', ok(data.offers)],
-    ['POST /api/auth/otp/request/', created()],
+    ['POST /api/auth/otp/request/', created({ detail: 'OTP sent.', expires_in: 300, resend_in: 30 })],
     ['POST /api/auth/otp/verify/', ok({ token: data.TEST_TOKEN, customer: data.customer })],
+    ['GET /api/auth/me/', ok(data.customer)],
+    ['POST /api/auth/sign-out/', () => ({ status: 204 })],
     ['POST /api/orders/', created(data.placedOrder)],
     [`GET /api/orders/${data.placedOrder.id}/`, ok(data.placedOrder)],
     ['GET /api/order-history/', ok({ results: [data.unpaidRow], next_before: data.unpaidRow.id })],
@@ -65,6 +67,7 @@ const RAZORPAY_SCRIPT = `
 
 // Like the real API, these need `Authorization: Token <key>`.
 const needsToken = (path: string) => path.startsWith('/api/orders/') || path.startsWith('/api/order-history/')
+  || ['/api/auth/me/', '/api/auth/sign-out/'].includes(path)
   || (path.startsWith('/api/payments/') && path !== '/api/payments/options/')
 
 export const test = base.extend<{ api: FakeApi }>({
