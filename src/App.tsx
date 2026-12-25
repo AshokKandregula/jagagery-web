@@ -17,7 +17,7 @@ export function App() {
       <div className="announce">
         <div className="container">
           <span>Catalog open · availability shown per pack</span>
-          <span>Free shipping over ₹799 · FSSAI 10021003000456</span>
+          <span>Free shipping over ₹799</span>
         </div>
       </div>
 

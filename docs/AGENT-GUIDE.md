@@ -31,7 +31,8 @@ what was assumed.
 
 1. **Never touch checkout or payment code** unless the task explicitly says so:
    `src/pages/Checkout.tsx`, `src/pages/CheckoutRevamp.tsx`,
-   `src/pages/Confirmation*.tsx`, and the totals maths in `src/cart/cartMath.ts`.
+   `src/pages/Confirmation*.tsx`, `src/payments/`, and the totals maths in
+   `src/cart/cartMath.ts`.
 2. **No secrets in the repo.** No keys, tokens or real credentials in source,
    tests or fixtures. Anything in a `VITE_*` variable ships to the browser —
    it is public by definition.
@@ -85,7 +86,7 @@ src/
   api/client.ts                         typed API client (mirrors the contract)
   cart/CartContext.tsx                  cart state
   cart/cartMath.ts                      pure cart maths            ← protected
-  payments/                             Razorpay's window and the one way to pay for an order
+  payments/                             Razorpay's window and the one way to pay for an order ← protected
   components/                           shared components
   pages/                                one file per screen (+ `*Revamp.tsx` variants)
   pages/Checkout*.tsx · Confirmation*   checkout flow              ← protected

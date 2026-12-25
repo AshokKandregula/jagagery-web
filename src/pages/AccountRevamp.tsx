@@ -123,7 +123,7 @@ function SignIn({ notice }: { notice: string }) {
         <dl>
           <div><dt>01</dt><dd>Six-digit code</dd></div>
           <div><dt>02</dt><dd>Purpose-specific consent</dd></div>
-          <div><dt>03</dt><dd>Your orders &amp; certificates</dd></div>
+          <div><dt>03</dt><dd>Your orders and tracking</dd></div>
         </dl>
       </div>
       <div className="signin-form">
